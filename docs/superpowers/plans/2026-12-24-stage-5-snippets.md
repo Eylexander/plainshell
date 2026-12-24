@@ -90,15 +90,15 @@
 
 **Produces:** `TerminalView::{insert(text), run(text)}`; actions `Palette` and `Snippets`; the terminal's menu gains "Snippets…"
 
-- [ ] Failing headless tests: the shortcut works from a terminal, a files tab, a page, and when nothing has been clicked yet; it finds a host by name, address and tag and connects; Escape gives the keyboard back; typing and pressing Enter without a redraw takes the match; Enter twice on a snippet inserts and runs nothing; "Run" runs; several lines without bracketed paste ask first when inserting; without a terminal only hosts are offered; each action does its work; locked screens and open dialogs ignore the shortcut
+- [x] Failing headless tests: the shortcut works from a terminal, a files tab, a page, and when nothing has been clicked yet; it finds a host by name, address and tag and connects; Escape gives the keyboard back; typing and pressing Enter without a redraw takes the match; Enter twice on a snippet inserts and runs nothing; "Run" runs; several lines without bracketed paste ask first when inserting; without a terminal only hosts are offered; each action does its work; locked screens and open dialogs ignore the shortcut
 - [x] Implement; tests pass; commit
 
 ### Task 5: Running on several hosts
 
 **Files:** `crates/app/src/run/{mod,page,view}.rs`, `crates/app/src/{connection,workspace,ui}.rs`; tests `crates/app/tests/run.rs`
 
-- [ ] Failing headless tests: nothing runs before the button is clicked; the button needs a host; chosen hosts stay in view while searching; two hosts, one fails, with separate output and status; a host that cannot be reached; a new identity and a password are asked for one host while the other goes on; a changed identity blocks only that host; stop one and all; run again on one host, with what is saved by then; copy output; closing asks while something runs; the server gets no second connection when a tab is closed
-- [ ] Implement; tests pass; commit
+- [x] Failing headless tests: nothing runs before the button is clicked; the button needs a host; chosen hosts stay in view while searching; two hosts, one fails, with separate output and status; a host that cannot be reached; a new identity and a password are asked for one host while the other goes on; a changed identity blocks only that host; stop one and all; run again on one host, with what is saved by then; copy output; closing asks while something runs; the server gets no second connection when a tab is closed
+- [x] Implement; tests pass; commit
 
 ### Task 6: Check the whole stage
 

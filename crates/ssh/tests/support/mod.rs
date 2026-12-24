@@ -42,6 +42,8 @@ pub struct Rules {
     pub banner: Option<&'static str>,
     pub no_files: bool,
     pub no_commands: bool,
+    /// The status that the command `check` ends with.
+    pub check: u32,
     /// How many channels a connection can have, if there is a limit.
     pub max_channels: Option<usize>,
 }
@@ -399,7 +401,7 @@ impl server::Handler for Handler {
 }
 
 /// Runs one of these commands: `echo ESCAPED`, `fail CODE` (prints to both streams),
-/// `die SIGNAL`, `input` (repeats its input once that has ended), `forever` (never stops
+/// `check` (its status depends on the rules), `die SIGNAL`, `input` (repeats its input once that has ended), `forever` (never stops
 /// printing), `wait` (ends on a signal), `stubborn` (does not), `vanish` (ends without saying
 /// how).
 async fn run(
@@ -424,6 +426,10 @@ async fn run(
             let _ = err.write_all(b"to stderr\n").await;
             status = rest.parse().unwrap();
         }
+        "check" => {
+            status = shared.rules.check;
+            let _ = out.write_all(format!("check: {status}\n").as_bytes()).await;
+        }
         "die" => {
             let signal = Sig::Custom(rest.into());
             let empty = String::new;
@@ -433,7 +439,13 @@ async fn run(
             let _ = writer.close().await;
             return;
         }
-        "forever" => while out.write_all(&b"more\n".repeat(500)).await.is_ok() {},
+        "forever" => {
+            let print = async { while out.write_all(&b"more\n".repeat(500)).await.is_ok() {} };
+            // Messages that nobody reads would block the whole connection after a while.
+            let read = async { while reader.wait().await.is_some() {} };
+            tokio::select! { () = print => {} () = read => {} }
+            return;
+        }
         "input" | "wait" | "stubborn" => {
             let _ = out.write_all(b"started\n").await;
             let mut input = vec![];

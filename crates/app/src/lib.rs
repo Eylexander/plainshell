@@ -12,6 +12,7 @@ mod host_form;
 pub mod icons;
 mod keys_page;
 mod palette;
+mod run;
 pub mod session;
 mod sidebar;
 mod snippets;

@@ -180,3 +180,25 @@ fn endless_output_can_be_stopped() {
     assert_eq!(read.load(SeqCst), after);
     server.wait_until_idle();
 }
+
+struct Fast(Arc<AtomicUsize>);
+
+impl Output for Fast {
+    fn write(&mut self, bytes: &[u8]) {
+        self.0.fetch_add(bytes.len(), SeqCst);
+    }
+}
+
+#[test]
+fn endless_output_can_be_stopped_when_it_is_read_quickly() {
+    let server = TestServer::password(client::PASSWORD);
+    let read = Arc::new(AtomicUsize::new(0));
+    let (command, events) = run_command(target(server.port), "forever".into(), Fast(read.clone()));
+    assert_eq!(next(&events), None);
+    wait_until("output", || read.load(SeqCst) > 5_000_000);
+    let started = Instant::now();
+    wait(command.stop());
+    println!("stopped after {:?}", started.elapsed());
+    server.wait_until_idle();
+    println!("idle after {:?}", started.elapsed());
+}

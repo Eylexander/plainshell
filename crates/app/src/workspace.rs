@@ -1,6 +1,6 @@
 //! The main window: a sidebar next to the open tabs, or the page that covers them.
 
-use std::{path::PathBuf, rc::Rc, sync::Arc, time::Duration};
+use std::{path::PathBuf, pin::Pin, rc::Rc, sync::Arc, time::Duration};
 
 use gpui_kit::{
     AnyElement, App, Context, Entity, EntityId, FocusHandle, Focusable, FutureExt, IntoElement,
@@ -28,6 +28,7 @@ use crate::{
     host_form::{HostForm, HostFormEvent},
     keys_page::{KeysEvent, KeysPage},
     palette::Show,
+    run::{RunEvent, RunPage, RunView},
     snippets::SnippetForm,
     terminal::TerminalView,
     ui,
@@ -61,7 +62,8 @@ pub struct Workspace {
 }
 
 struct Session {
-    host: HostId,
+    /// Tabs with several hosts have none of their own.
+    host: Option<HostId>,
     view: View,
     _events: Subscription,
 }
@@ -71,6 +73,7 @@ struct Session {
 pub(crate) enum View {
     Terminal(Entity<TerminalView>),
     Files(Entity<FilesView>),
+    Run(Entity<RunView>),
 }
 
 #[derive(Clone, Copy)]
@@ -84,36 +87,40 @@ impl View {
         match self {
             Self::Terminal(view) => view.entity_id(),
             Self::Files(view) => view.entity_id(),
+            Self::Run(view) => view.entity_id(),
         }
     }
 
-    /// Whether closing it would end a connection.
-    fn is_open(&self, cx: &App) -> bool {
+    /// How many connections closing it would end.
+    fn open(&self, cx: &App) -> usize {
         match self {
-            Self::Terminal(view) => view.read(cx).is_open(cx),
-            Self::Files(view) => view.read(cx).is_open(cx),
-        }
-    }
-
-    fn is_live(&self, cx: &App) -> bool {
-        match self {
-            Self::Terminal(view) => view.read(cx).is_live(cx),
-            Self::Files(view) => view.read(cx).is_live(cx),
+            Self::Terminal(view) => view.read(cx).is_open(cx).into(),
+            Self::Files(view) => view.read(cx).is_open(cx).into(),
+            Self::Run(view) => view.read(cx).open(cx),
         }
     }
 
     /// How many files are being copied or waiting for that.
     fn unfinished(&self, cx: &App) -> usize {
         match self {
-            Self::Terminal(_) => 0,
             Self::Files(view) => view.read(cx).unfinished(cx),
+            _ => 0,
         }
     }
 
-    fn connect(&self, target: Target, window: &mut Window, cx: &mut App) {
+    /// How many commands are running, or about to.
+    fn commands(&self, cx: &App) -> usize {
+        match self {
+            Self::Run(view) => view.read(cx).open(cx),
+            _ => 0,
+        }
+    }
+
+    fn connect(&self, host: HostId, target: Target, window: &mut Window, cx: &mut App) {
         match self {
             Self::Terminal(view) => view.update(cx, |view, cx| view.connect(target, window, cx)),
             Self::Files(view) => view.update(cx, |view, cx| view.connect(target, window, cx)),
+            Self::Run(view) => view.update(cx, |view, cx| view.again(host, target, window, cx)),
         }
     }
 
@@ -121,6 +128,7 @@ impl View {
         let focus = match self {
             Self::Terminal(view) => view.focus_handle(cx),
             Self::Files(view) => view.focus_handle(cx),
+            Self::Run(view) => view.focus_handle(cx),
         };
         focus.focus(window, cx);
     }
@@ -129,6 +137,7 @@ impl View {
         match self {
             Self::Terminal(view) => panel_handle(view.clone()),
             Self::Files(view) => panel_handle(view.clone()),
+            Self::Run(view) => panel_handle(view.clone()),
         }
     }
 }
@@ -154,6 +163,7 @@ pub(crate) enum Page {
         form: Entity<SnippetForm>,
         _events: Subscription,
     },
+    Run(RunPage),
 }
 
 #[derive(Clone, Copy)]
@@ -170,6 +180,7 @@ pub(crate) enum Destination {
     /// Into the terminal used last.
     Insert(SnippetId),
     Run(SnippetId),
+    ChooseHosts(SnippetId),
     /// Does something with the tab used last.
     Tab(TabCommand),
     Lock,
@@ -302,6 +313,7 @@ impl Workspace {
                     });
                 }
             }
+            Destination::ChooseHosts(id) => self.choose_hosts(id, window, cx),
             Destination::Tab(command) => {
                 self.page = Page::Home;
                 self.focus_current(window, cx);
@@ -335,17 +347,22 @@ impl Workspace {
         if copying > 0 {
             text += " Files that are still being copied will not arrive.";
         }
+        if self.sessions.iter().any(|s| s.view.commands(cx) > 0) {
+            text += " Commands that are still running are stopped.";
+        }
         text
     }
 
     fn open_connections(&self, cx: &Context<Self>) -> usize {
-        let open = self.sessions.iter().filter(|s| s.view.is_open(cx));
-        open.count()
+        self.sessions.iter().map(|s| s.view.open(cx)).sum()
     }
 
     pub(crate) fn is_connected(&self, host: HostId, cx: &Context<Self>) -> bool {
-        let mut sessions = self.sessions.iter().filter(|s| s.host == host);
-        sessions.any(|s| s.view.is_live(cx))
+        self.sessions.iter().any(|s| match &s.view {
+            View::Terminal(view) => s.host == Some(host) && view.read(cx).is_live(cx),
+            View::Files(view) => s.host == Some(host) && view.read(cx).is_live(cx),
+            View::Run(view) => view.read(cx).is_live_on(host, cx),
+        })
     }
 
     /// Whether the window can close now. If not, the user has been asked.
@@ -382,7 +399,7 @@ impl Workspace {
             Kind::Terminal => {
                 let view = cx.new(|cx| TerminalView::new(name, target, window, cx));
                 let events = cx.subscribe_in(&view, window, |this, view, event, window, cx| {
-                    this.on_session(view.entity_id(), event, window, cx);
+                    this.on_session(view.entity_id(), None, event, window, cx);
                 });
                 (View::Terminal(view), events)
             }
@@ -390,12 +407,46 @@ impl Workspace {
                 let home = self.home.clone();
                 let view = cx.new(|cx| FilesView::new(name, target, home, window, cx));
                 let events = cx.subscribe_in(&view, window, |this, view, event, window, cx| {
-                    this.on_session(view.entity_id(), event, window, cx);
+                    this.on_session(view.entity_id(), None, event, window, cx);
                 });
                 (View::Files(view), events)
             }
         };
+        let session = Session {
+            host: Some(id),
+            view,
+            _events,
+        };
+        self.add(session, beside, window, cx);
+    }
 
+    pub(crate) fn open_run(
+        &mut self,
+        view: Entity<RunView>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let _events = cx.subscribe_in(&view, window, |this, view, event, window, cx| {
+            let RunEvent { host, event } = event;
+            this.on_session(view.entity_id(), *host, event, window, cx);
+        });
+        let session = Session {
+            host: None,
+            view: View::Run(view),
+            _events,
+        };
+        self.add(session, None, window, cx);
+    }
+
+    /// Shows a new tab next to the one used last, or beside another one.
+    fn add(
+        &mut self,
+        session: Session,
+        beside: Option<(EntityId, Placement)>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let view = &session.view;
         let panel = PanelId::from(view.id());
         let current = self.current.map(PanelId::from);
         self.dock.update(cx, |dock, cx| {
@@ -430,26 +481,25 @@ impl Workspace {
             }
         });
         self.current = Some(view.id());
-        self.sessions.push(Session {
-            host: id,
-            view,
-            _events,
-        });
+        self.sessions.push(session);
         self.focus_current(window, cx);
         cx.notify();
     }
 
+    /// `host` is the one in question, for a tab with several.
     fn on_session(
         &mut self,
         id: EntityId,
+        host: Option<HostId>,
         event: &SessionEvent,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let session = self.sessions.iter().find(|s| s.view.id() == id);
-        let Some((host, view)) = session.map(|s| (s.host, s.view.clone())) else {
+        let Some((own, view)) = session.map(|s| (s.host, s.view.clone())) else {
             return;
         };
+        let host = host.or(own);
         match event {
             SessionEvent::Trust(server) => {
                 let server = server.clone();
@@ -459,22 +509,28 @@ impl Workspace {
             }
             SessionEvent::Reconnect => {
                 let contents = self.vault.contents();
-                match contents.hosts.iter().find(|h| h.id == host) {
+                match contents.hosts.iter().find(|h| Some(h.id) == host) {
                     Some(host) => {
                         let target = target(contents, host);
-                        view.connect(target, window, cx);
+                        view.connect(host.id, target, window, cx);
                     }
                     None => window.push_notification("This host is no longer saved.", cx),
                 }
             }
-            SessionEvent::Edit => self.leave_for(Destination::Host(host), window, cx),
-            SessionEvent::OpenFiles => self.open_session(host, Kind::Files, None, window, cx),
-            SessionEvent::OpenTerminal => {
-                self.open_session(host, Kind::Terminal, None, window, cx);
-            }
-            SessionEvent::Split(placement) => {
-                let beside = Some((id, *placement));
-                self.open_session(host, Kind::Terminal, beside, window, cx);
+            SessionEvent::Edit
+            | SessionEvent::OpenFiles
+            | SessionEvent::OpenTerminal
+            | SessionEvent::Split(_) => {
+                let Some(host) = host else {
+                    return;
+                };
+                let (kind, beside) = match event {
+                    SessionEvent::OpenFiles => (Kind::Files, None),
+                    SessionEvent::OpenTerminal => (Kind::Terminal, None),
+                    SessionEvent::Split(placement) => (Kind::Terminal, Some((id, *placement))),
+                    _ => return self.leave_for(Destination::Host(host), window, cx),
+                };
+                self.open_session(host, kind, beside, window, cx);
             }
             SessionEvent::Step(by) => self.step(id, *by, window, cx),
             SessionEvent::Focused => self.current = Some(id),
@@ -482,6 +538,17 @@ impl Workspace {
                 "Stop copying?",
                 "Not everything has been copied yet. Files that are complete stay.",
                 "Close",
+                move |this, window, cx| this.close(&view, window, cx),
+                window,
+                cx,
+            ),
+            SessionEvent::Close if view.commands(cx) > 0 => self.confirm(
+                "Stop the command?",
+                match view.commands(cx) {
+                    1 => "It is still running on 1 host.".into(),
+                    n => format!("It is still running on {n} hosts."),
+                },
+                "Stop and close",
                 move |this, window, cx| this.close(&view, window, cx),
                 window,
                 cx,
@@ -525,24 +592,29 @@ impl Workspace {
             TabCommand::Previous => SessionEvent::Step(-1),
             TabCommand::Close => SessionEvent::Close,
         };
-        self.on_session(id, &event, window, cx);
+        self.on_session(id, None, &event, window, cx);
     }
 
     fn close(&mut self, view: &View, window: &mut Window, cx: &mut Context<Self>) {
         self.dock.update(cx, |dock, cx| match view.clone() {
             View::Terminal(view) => dock.remove_panel(view, window, cx),
             View::Files(view) => dock.remove_panel(view, window, cx),
+            View::Run(view) => dock.remove_panel(view, window, cx),
         });
     }
 
-    /// Closes the window, after giving unfinished copies a moment to remove what they left.
+    /// Closes the window, after giving copies and commands a moment to end properly.
     fn close_window(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let mut stopping = vec![];
+        let mut stopping: Vec<Pin<Box<dyn Future<Output = ()>>>> = vec![];
         for session in &self.sessions {
-            if let View::Files(view) = &session.view
-                && session.view.unfinished(cx) > 0
-            {
-                stopping.push(view.update(cx, |view, cx| view.stop(cx)));
+            match &session.view {
+                View::Files(view) if session.view.unfinished(cx) > 0 => {
+                    stopping.push(Box::pin(view.update(cx, |view, cx| view.stop(cx))));
+                }
+                View::Run(view) if session.view.commands(cx) > 0 => {
+                    stopping.push(Box::pin(view.update(cx, |view, _| view.end())));
+                }
+                _ => {}
             }
         }
         if stopping.is_empty() {
@@ -592,7 +664,7 @@ impl Workspace {
     pub(crate) fn current_terminal(&self) -> Option<&Entity<TerminalView>> {
         match self.current_view()? {
             View::Terminal(view) => Some(view),
-            View::Files(_) => None,
+            _ => None,
         }
     }
 
@@ -787,6 +859,7 @@ impl Render for Workspace {
             Page::Keys { page, .. } => page.clone().into_any_element(),
             Page::Snippets { search, scroll, .. } => self.snippets_page(search, scroll, cx),
             Page::Snippet { form, .. } => form.clone().into_any_element(),
+            Page::Run(page) => self.run_page(page, cx),
         };
         div()
             .key_context(WORKSPACE)
@@ -828,7 +901,7 @@ fn shown_panels(dock: &DockArea) -> Vec<PanelId> {
 }
 
 /// Everything needed to connect to a host, as it is saved now.
-fn target(contents: &Contents, host: &Host) -> Target {
+pub(crate) fn target(contents: &Contents, host: &Host) -> Target {
     let secret = |s: &Secret| Zeroizing::new(s.expose().to_owned());
     let sign_in = match &host.auth {
         Auth::Password(saved) => SignIn::Password(saved.as_ref().map(secret)),

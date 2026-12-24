@@ -25,6 +25,7 @@ pub fn card(
 ) -> AnyElement {
     div()
         .id("card")
+        .test_support()
         .absolute()
         .inset_0()
         .occlude()

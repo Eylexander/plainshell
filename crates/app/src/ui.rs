@@ -1,8 +1,13 @@
 //! Small pieces shared by several screens.
 
 use gpui_kit::{
-    AnyElement, App, IntoElement, Role, ScrollHandle, SharedString, TestSupportExt,
-    component::{ActiveTheme, StyledExt, scroll::ScrollableElement},
+    AnyElement, App, ClickEvent, IntoElement, Role, ScrollHandle, SharedString, TestSupportExt,
+    Window,
+    component::{
+        ActiveTheme, IconName, Sizable, StyledExt,
+        button::{Button, ButtonVariants},
+        scroll::ScrollableElement,
+    },
     div,
     prelude::*,
     px,
@@ -111,6 +116,31 @@ pub fn size(bytes: u64) -> String {
     }
     let decimals = usize::from(size < 9.95);
     format!("{size:.decimals$} {}", UNITS[unit])
+}
+
+/// A tab's title, with a button to close it while the usual one is left out.
+pub fn tab_with_close(
+    title: impl IntoElement,
+    busy: bool,
+    close: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> AnyElement {
+    div()
+        .flex()
+        .items_center()
+        .gap_2()
+        .child(title)
+        .when(busy, |title| {
+            title.child(
+                Button::new("close-busy")
+                    .ghost()
+                    .xsmall()
+                    .icon(IconName::Close)
+                    .accessibility_label("Close")
+                    .tab_stop(false)
+                    .on_click(close),
+            )
+        })
+        .into_any_element()
 }
 
 /// Secondary text.

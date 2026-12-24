@@ -71,6 +71,8 @@ pub struct Connection {
     state: State,
     /// Whether there is something worth keeping in view.
     was_live: bool,
+    /// Whether the tab shows other connections too.
+    inside_tab: bool,
     /// The whole tab.
     pub whole: FocusHandle,
 }
@@ -84,8 +86,15 @@ impl Connection {
             server: (target.address.clone(), target.port),
             state: State::Connecting,
             was_live: false,
+            inside_tab: false,
             whole: cx.focus_handle(),
         }
+    }
+
+    /// For a tab with several connections. Closing one of them then only means giving it up.
+    pub fn inside_tab(mut self) -> Self {
+        self.inside_tab = true;
+        self
     }
 
     /// Whether closing this would end a connection.
@@ -95,6 +104,30 @@ impl Connection {
 
     pub fn is_live(&self) -> bool {
         matches!(self.state, State::Live)
+    }
+
+    /// Whether there has been something worth keeping in view.
+    pub fn was_live(&self) -> bool {
+        self.was_live
+    }
+
+    pub fn needs_answer(&self) -> bool {
+        matches!(self.state, State::UnknownServer { .. } | State::Ask { .. })
+    }
+
+    /// How the connection ended, if it has.
+    pub fn result(&self) -> Option<&Result<(), Error>> {
+        match &self.state {
+            State::Ended(result) => Some(result),
+            _ => None,
+        }
+    }
+
+    /// The connection was ended from this side, which it does not report itself.
+    pub fn cancelled(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.is_open() {
+            self.enter(State::Ended(Err(Error::Cancelled)), window, cx);
+        }
     }
 
     /// Goes back to the start, once the last connection has ended.
@@ -304,24 +337,38 @@ impl Connection {
                     .child(identity("saved-fingerprint", "Expected", saved, cx))
                     .child(identity("offered-fingerprint", "Received", offered, cx)),
                 [
-                    Self::close_button("Close", cx).primary(),
-                    Button::new("server-replace")
-                        .ghost()
-                        .label("Trust the new identity\u{2026}")
-                        .on_click(
-                            cx.listener(|this, _, window, cx| this.ask_to_replace(window, cx)),
-                        ),
-                ],
+                    (!self.inside_tab).then(|| Self::close_button("Close", cx).primary()),
+                    Some(
+                        Button::new("server-replace")
+                            .ghost()
+                            .label("Trust the new identity\u{2026}")
+                            .on_click(
+                                cx.listener(|this, _, window, cx| this.ask_to_replace(window, cx)),
+                            ),
+                    ),
+                ]
+                .into_iter()
+                .flatten(),
                 cx,
             ),
             State::Ended(result) => card(
-                format!("Could not connect to {name}"),
+                match result {
+                    Err(Error::NoCommand) => format!("The command did not run on {name}"),
+                    _ => format!("Could not connect to {name}"),
+                },
                 reason(result, cx),
                 [
-                    Self::reconnect_button("Try again", cx),
-                    Self::button("session-edit", "Edit host", SessionEvent::Edit, cx),
-                    Self::close_button("Close", cx),
-                ],
+                    Some(Self::reconnect_button("Try again", cx)),
+                    Some(Self::button(
+                        "session-edit",
+                        "Edit host",
+                        SessionEvent::Edit,
+                        cx,
+                    )),
+                    (!self.inside_tab).then(|| Self::close_button("Close", cx)),
+                ]
+                .into_iter()
+                .flatten(),
                 cx,
             ),
         })

@@ -333,6 +333,11 @@ impl Workspace {
                 Destination::Run(id),
             ));
         }
+        uses.push(Entry::new(
+            "Run on hosts\u{2026}",
+            IconName::Server,
+            Destination::ChooseHosts(id),
+        ));
         uses
     }
 

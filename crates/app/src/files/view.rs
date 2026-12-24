@@ -6,12 +6,12 @@ use std::{
 };
 
 use gpui_kit::{
-    App, Context, Entity, EventEmitter, FocusHandle, Focusable, IntoElement, KeyDownEvent, Render,
-    SharedString, Subscription, TestSupportExt, Window,
+    App, ClickEvent, Context, Entity, EventEmitter, FocusHandle, Focusable, IntoElement,
+    KeyDownEvent, Render, SharedString, Subscription, TestSupportExt, Window,
     assets::IconName,
     component::{
-        ActiveTheme, Sizable, StyledExt, WindowExt,
-        button::{Button, ButtonVariant, ButtonVariants},
+        ActiveTheme, StyledExt, WindowExt,
+        button::ButtonVariant,
         dock::{BasePanel, Panel, PanelControl, PanelEvent},
         menu::PopupMenu,
     },
@@ -31,6 +31,7 @@ use super::{
 use crate::{
     actions::{Close, NextTab, OpenTerminal, PreviousTab, SESSION},
     connection::{Connection, ConnectionEvent, SessionEvent, tab_title},
+    ui,
 };
 
 pub struct FilesView {
@@ -380,25 +381,11 @@ impl Panel for FilesView {
         let connection = self.connection.read(cx);
         let title = tab_title(format!("{} files", connection.name), connection.dot(cx));
         let busy = self.unfinished(cx) > 0;
-        div()
-            .flex()
-            .items_center()
-            .gap_2()
-            .child(title)
-            .when(busy, |title| {
-                title.child(
-                    Button::new("close-busy")
-                        .ghost()
-                        .xsmall()
-                        .icon(IconName::Close)
-                        .accessibility_label("Close")
-                        .tab_stop(false)
-                        .on_click(cx.listener(|_, _, _, cx| {
-                            cx.stop_propagation();
-                            cx.emit(SessionEvent::Close);
-                        })),
-                )
-            })
+        let close = cx.listener(|_, _: &ClickEvent, _, cx| {
+            cx.stop_propagation();
+            cx.emit(SessionEvent::Close);
+        });
+        ui::tab_with_close(title, busy, close)
     }
 
     fn zoom_control(&self, _: &App) -> Option<PanelControl> {
