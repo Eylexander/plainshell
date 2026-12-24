@@ -3,14 +3,13 @@
 
 use std::rc::Rc;
 
-use gpui_kit::{
-    AppContext, Bounds, TitlebarOptions, WindowBounds, WindowOptions, application, px, size,
-};
+use gpui_kit::{AppContext, TitlebarOptions, WindowOptions, application, component::TitleBar};
 use termirust::{
     MIN_WINDOW_SIZE,
     device::{ThisDevice, vault_path},
     icons::Icons,
     session::Session,
+    settings::Settings,
 };
 
 fn main() {
@@ -21,17 +20,17 @@ fn main() {
         std::process::exit(1);
     };
     application().with_assets(Icons).run(move |cx| {
-        termirust::init(cx);
+        let folder = path.parent().expect("the vault is in a folder");
+        termirust::init(folder, cx);
 
-        let bounds = Bounds::centered(None, size(px(1200.), px(760.)), cx);
         let options = WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(bounds)),
+            window_bounds: Some(Settings::window_bounds(cx)),
             window_min_size: Some(MIN_WINDOW_SIZE),
             titlebar: Some(TitlebarOptions {
                 title: Some("TermiRust".into()),
-                ..Default::default()
+                ..TitleBar::title_bar_options()
             }),
-            ..Default::default()
+            ..TitleBar::window_options()
         };
         let window = gpui_kit::open_window(options, cx, move |window, cx| {
             let device = Rc::new(ThisDevice {

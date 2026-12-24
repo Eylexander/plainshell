@@ -13,7 +13,7 @@ use gpui_kit::{
     Subscription, TestSupportExt, UTF16Selection, Window,
     base::Placement,
     component::{
-        ActiveTheme, StyledExt, WindowExt,
+        ActiveTheme, StyledExt, Theme, WindowExt,
         dock::{BasePanel, Panel, PanelControl, PanelEvent},
         menu::{ContextMenuExt, PopupMenu},
     },
@@ -25,7 +25,7 @@ use termirust_terminal::{Feeder, Mode, Notice, Scroll, Size, Terminal, input};
 
 use super::{
     find::FindBar,
-    grid::{Cells, Grid, PALETTE, color},
+    grid::{Cells, Grid, color},
     mouse::{Mouse, modifiers},
 };
 use crate::{
@@ -34,6 +34,7 @@ use crate::{
         SESSION, Snippets, SplitDown, SplitRight, TERMINAL,
     },
     connection::{Connection, ConnectionEvent, SessionEvent, tab_title},
+    theme,
 };
 
 /// How much output is shown at once. Small enough to stay smooth when a lot arrives.
@@ -54,7 +55,7 @@ pub struct TerminalView {
     pub(super) mouse: Mouse,
     pub(super) find: Option<FindBar>,
     pub(super) focus: FocusHandle,
-    _events: [Subscription; 2],
+    _events: [Subscription; 3],
 }
 
 /// What the connection's threads and the interface both reach.
@@ -144,9 +145,14 @@ impl TerminalView {
         })
         .detach();
 
+        terminal.set_palette(theme::palette(cx));
         let connection = cx.new(|cx| Connection::new(name, &target, cx));
         let whole = connection.read(cx).whole.clone();
         let _events = [
+            // Also while the tab is hidden, because programs ask for the background then too.
+            cx.observe_global::<Theme>(|this, cx| {
+                this.terminal.set_palette(theme::palette(cx));
+            }),
             cx.on_focus_in(&whole, window, |_, _, cx| cx.emit(SessionEvent::Focused)),
             cx.subscribe_in(
                 &connection,
@@ -378,7 +384,7 @@ impl TerminalView {
             .w_full()
             .px_2()
             .py_1()
-            .bg(color(PALETTE.background))
+            .bg(color(self.terminal.palette().background))
             .child(grid);
         if mouse_taken {
             return screen.into_any_element();

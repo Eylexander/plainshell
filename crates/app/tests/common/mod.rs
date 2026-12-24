@@ -69,7 +69,7 @@ impl Harness {
 
         // Connections run on real threads, which tests forbid by default.
         cx.executor().allow_parking();
-        cx.update(termirust::init);
+        cx.update(|cx| termirust::init(dir.path(), cx));
         let (vault_path, key_store) = (path.clone(), store.clone());
         let (window, session) = cx
             .update(|cx| {

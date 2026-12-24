@@ -87,7 +87,14 @@ pub(crate) fn build(engine: &Engine, find: Option<&mut Find>, palette: &Palette)
         let Some(at) = point_to_viewport(offset, cell.point) else {
             continue;
         };
-        let (mut fg, mut bg) = (color(cell.fg), color(cell.bg));
+        let inverse = flags.contains(Flags::INVERSE);
+        let plain = cell.bg == ansi::Color::Named(ansi::NamedColor::Background);
+        let mut bg = color(cell.bg);
+        let mut fg = if plain && !inverse {
+            palette.resolve_text(cell.fg, content.colors)
+        } else {
+            color(cell.fg)
+        };
         if flags.contains(Flags::DIM) {
             let mix = |a: u8, b: u8| ((u16::from(a) * 2 + u16::from(b)) / 3) as u8;
             fg = Rgb {
@@ -96,7 +103,7 @@ pub(crate) fn build(engine: &Engine, find: Option<&mut Find>, palette: &Palette)
                 b: mix(fg.b, bg.b),
             };
         }
-        if flags.contains(Flags::INVERSE) {
+        if inverse {
             std::mem::swap(&mut fg, &mut bg);
         }
         let wide = flags.contains(Flags::WIDE_CHAR);

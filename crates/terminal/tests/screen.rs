@@ -31,7 +31,7 @@ fn screen(cols: u16, rows: u16, output: &str) -> Screen {
 
 impl Screen {
     fn frame(&self) -> Frame {
-        self.terminal.frame(&PALETTE)
+        self.terminal.frame()
     }
     fn lines(&self) -> Vec<String> {
         let text = self.terminal.text();
@@ -199,7 +199,42 @@ fn another_session_keeps_the_text_but_not_the_modes() {
     let lines: Vec<_> = text.lines().map(str::trim_end).collect();
     assert_eq!(lines, ["one", "two", "three", "4", "5"]);
     assert_eq!(s.terminal.mode(), fresh);
-    let frame = s.terminal.frame(&PALETTE);
+    let frame = s.terminal.frame();
     assert!(frame.cursor.is_some());
     assert_eq!(run(&frame, "three").foreground, PALETTE.foreground);
+}
+
+#[test]
+fn colours_follow_the_palette() {
+    let output = "\x1b[37mwhite\x1b[0m \x1b[37;44mblue\x1b[0m \x1b[30;47;7mswapped\x1b[0m \
+                  \x1b[38;2;250;250;250mown\x1b[0m\x1b]11;?\x07";
+    let s = screen(40, 1, output);
+    s.terminal.set_palette(Palette::LIGHT);
+    let light = Palette::LIGHT;
+    let frame = s.frame();
+    assert_eq!(frame.background, light.background);
+    assert_eq!(run(&frame, "white").foreground, light.text[7]);
+    // On a colour of its own, white stays white.
+    let blue = run(&frame, "blue");
+    assert_eq!(
+        (blue.foreground, blue.background),
+        (light.ansi[7], Some(light.ansi[4]))
+    );
+    let swapped = run(&frame, "swapped");
+    assert_eq!(
+        (swapped.foreground, swapped.background),
+        (light.ansi[7], Some(light.ansi[0]))
+    );
+    let own = Rgb {
+        r: 250,
+        g: 250,
+        b: 250,
+    };
+    assert_eq!(run(&frame, "own").foreground, own);
+
+    let mut s = s;
+    s.notices.lock().unwrap().clear();
+    s.feeder.feed(b"\x1b]11;?\x07");
+    let reply = Notice::Reply(b"\x1b]11;rgb:ffff/ffff/ffff\x07".to_vec());
+    assert_eq!(*s.notices.lock().unwrap(), [reply]);
 }

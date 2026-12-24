@@ -16,6 +16,7 @@ use super::{
     TerminalView,
     lines::{self, CellSize, Shape},
 };
+use crate::settings::Settings;
 
 const FONT: &str = if cfg!(target_os = "windows") {
     "Consolas"
@@ -24,11 +25,8 @@ const FONT: &str = if cfg!(target_os = "windows") {
 } else {
     "DejaVu Sans Mono"
 };
-const FONT_SIZE: Pixels = px(14.);
 /// The natural height of these fonts, which programs expect their text and frames to have.
 const LINE_HEIGHT: f32 = 1.17;
-
-pub const PALETTE: Palette = Palette::DARK;
 
 pub fn color(c: Rgb) -> Hsla {
     rgb(u32::from(c.r) << 16 | u32::from(c.g) << 8 | u32::from(c.b)).into()
@@ -39,23 +37,26 @@ pub fn color(c: Rgb) -> Hsla {
 pub struct Cells {
     pub bounds: Bounds<Pixels>,
     pub cell: gpui_kit::Size<Pixels>,
+    /// The size of the text.
+    pub text: Pixels,
 }
 
 impl Cells {
-    fn measure(bounds: Bounds<Pixels>, window: &Window) -> Self {
+    fn measure(bounds: Bounds<Pixels>, text: Pixels, window: &Window) -> Self {
         // Whole device pixels, so that neighbouring backgrounds meet without a seam.
         let scale = window.scale_factor();
         let snap = |p: Pixels| px((f32::from(p) * scale).round() / scale);
-        let text = window.text_system();
-        let id = text.resolve_font(&font(FONT));
-        let width = text
-            .advance(id, FONT_SIZE, 'm')
-            .map_or(FONT_SIZE * 0.6, |advance| advance.width);
-        let height = px((f32::from(FONT_SIZE) * LINE_HEIGHT * scale).floor() / scale);
+        let fonts = window.text_system();
+        let id = fonts.resolve_font(&font(FONT));
+        let width = fonts
+            .advance(id, text, 'm')
+            .map_or(text * 0.6, |advance| advance.width);
+        let height = px((f32::from(text) * LINE_HEIGHT * scale).floor() / scale);
         let origin = point(snap(bounds.origin.x), snap(bounds.origin.y));
         Self {
             bounds: Bounds::new(origin, bounds.size),
             cell: size(snap(width).max(px(1.)), height),
+            text,
         }
     }
 
@@ -149,7 +150,7 @@ impl Element for Grid {
         window: &mut Window,
         cx: &mut App,
     ) -> (Cells, Hitbox) {
-        let cells = Cells::measure(bounds, window);
+        let cells = Cells::measure(bounds, Settings::text_size(cx), window);
         self.view
             .update(cx, |view, cx| view.set_cells(cells, window, cx));
         (cells, window.insert_hitbox(bounds, HitboxBehavior::Normal))
@@ -182,7 +183,8 @@ impl Element for Grid {
             }
         });
 
-        let frame = self.terminal.frame(&PALETTE);
+        let palette = self.terminal.palette();
+        let frame = self.terminal.frame();
         if self.live {
             let input =
                 ElementInputHandler::new(cells.cursor_area(frame.cursor), self.view.clone());
@@ -197,9 +199,9 @@ impl Element for Grid {
         }
         for highlight in &frame.highlights {
             let background = match highlight.kind {
-                HighlightKind::Selected => PALETTE.selection,
-                HighlightKind::Found => PALETTE.found,
-                HighlightKind::FoundCurrent => PALETTE.found_current,
+                HighlightKind::Selected => palette.selection,
+                HighlightKind::Found => palette.found,
+                HighlightKind::FoundCurrent => palette.found_current,
             };
             let area = cells.area(highlight.row, highlight.col, highlight.cells);
             window.paint_quad(fill(area, color(background)));
@@ -209,9 +211,9 @@ impl Element for Grid {
         }
         if self.live {
             let focused = self.focus.is_focused(window);
-            self.paint_cursor(&frame, focused, cells, window, cx);
+            self.paint_cursor(&frame, &palette, focused, cells, window, cx);
         }
-        paint_position(&frame, cells, window);
+        paint_position(&frame, &palette, cells, window);
     }
 }
 
@@ -219,6 +221,7 @@ impl Grid {
     fn paint_cursor(
         &self,
         frame: &Frame,
+        palette: &Palette,
         focused: bool,
         cells: &Cells,
         window: &mut Window,
@@ -228,7 +231,7 @@ impl Grid {
             return;
         };
         let area = cells.area(cursor.row, cursor.col, cursor.cells);
-        let ink = color(PALETTE.cursor);
+        let ink = color(palette.cursor);
         if !focused {
             window.paint_quad(outline(area, ink, BorderStyle::Solid));
             return;
@@ -239,7 +242,7 @@ impl Grid {
                 col: cursor.col,
                 cells: 1,
                 text: self.marked.to_string(),
-                foreground: PALETTE.foreground,
+                foreground: palette.foreground,
                 background: None,
                 style: termirust_terminal::Style {
                     underline: true,
@@ -327,7 +330,7 @@ fn shape(run: &Run, ink: Hsla, cells: &Cells, window: &Window) -> gpui_kit::Shap
     let width = (!run.single).then_some(cells.cell.width);
     window
         .text_system()
-        .shape_line(run.text.clone().into(), FONT_SIZE, &[style], width)
+        .shape_line(run.text.clone().into(), cells.text, &[style], width)
 }
 
 fn paint_run(run: &Run, ink: Hsla, cells: &Cells, window: &mut Window, cx: &mut App) {
@@ -423,7 +426,7 @@ fn paint_text(run: &Run, ink: Hsla, cells: &Cells, window: &mut Window, cx: &mut
 }
 
 /// Shows how far back in the history the view is, while it is not at the end.
-fn paint_position(frame: &Frame, cells: &Cells, window: &mut Window) {
+fn paint_position(frame: &Frame, palette: &Palette, cells: &Cells, window: &mut Window) {
     if frame.offset == 0 {
         return;
     }
@@ -434,5 +437,5 @@ fn paint_position(frame: &Frame, cells: &Cells, window: &mut Window) {
     let above = (frame.history - frame.offset) as f32 / frame.history as f32;
     let top = area.top() + (area.size.height - height) * above;
     let thumb = Bounds::new(point(area.right() - px(4.), top), size(px(4.), height));
-    window.paint_quad(fill(thumb, color(PALETTE.ansi[8])).corner_radii(px(2.)));
+    window.paint_quad(fill(thumb, color(palette.ansi[8])).corner_radii(px(2.)));
 }

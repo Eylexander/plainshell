@@ -29,6 +29,7 @@ use crate::{
     keys_page::{KeysEvent, KeysPage},
     palette::Show,
     run::{RunEvent, RunPage, RunView},
+    settings::Settings,
     snippets::SnippetForm,
     terminal::TerminalView,
     ui,
@@ -227,11 +228,6 @@ impl Workspace {
         idle.focus(window, cx);
         let _focus_lost = cx.on_focus_lost(window, Self::focus_lost);
 
-        let this = cx.weak_entity();
-        window.on_window_should_close(cx, move |window, cx| {
-            this.update(cx, |this, cx| this.may_close(window, cx))
-                .unwrap_or(true)
-        });
         Self {
             vault,
             lock: Rc::new(lock),
@@ -366,7 +362,7 @@ impl Workspace {
     }
 
     /// Whether the window can close now. If not, the user has been asked.
-    fn may_close(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+    pub(crate) fn may_close(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let open = self.open_connections(cx);
         if open > 0 && !window.has_active_dialog(cx) {
             self.confirm(
@@ -605,6 +601,7 @@ impl Workspace {
 
     /// Closes the window, after giving copies and commands a moment to end properly.
     fn close_window(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        Settings::remember_window(window, cx);
         let mut stopping: Vec<Pin<Box<dyn Future<Output = ()>>>> = vec![];
         for session in &self.sessions {
             match &session.view {

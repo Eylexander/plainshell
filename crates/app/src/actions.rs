@@ -27,7 +27,8 @@ actions!(
         Refresh,
         ToggleHidden,
         Palette,
-        Snippets
+        Snippets,
+        CloseWindow
     ]
 );
 

@@ -78,7 +78,10 @@ pub enum Notice {
 }
 
 #[derive(Clone)]
-pub(crate) struct Proxy(Arc<dyn Fn(Notice) + Send + Sync>);
+pub(crate) struct Proxy {
+    notify: Arc<dyn Fn(Notice) + Send + Sync>,
+    palette: Arc<Mutex<Palette>>,
+}
 
 impl EventListener for Proxy {
     fn send_event(&self, event: Event) {
@@ -86,7 +89,7 @@ impl EventListener for Proxy {
             Event::PtyWrite(text) => Notice::Reply(text.into_bytes()),
             // Programs ask for the background to choose a light or dark look.
             Event::ColorRequest(index, reply) => {
-                Notice::Reply(reply(Palette::DARK.at(index)).into_bytes())
+                Notice::Reply(reply(lock(&self.palette).at(index)).into_bytes())
             }
             Event::Title(title) => Notice::Title(Some(title)),
             Event::ResetTitle => Notice::Title(None),
@@ -94,17 +97,22 @@ impl EventListener for Proxy {
             Event::Bell => Notice::Bell,
             _ => return,
         };
-        (self.0)(notice);
+        (self.notify)(notice);
     }
 }
 
 pub(crate) type Engine = Term<Proxy>;
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 /// A handle on one terminal's screen. Clones show the same screen.
 #[derive(Clone)]
 pub struct Terminal {
     engine: Arc<FairMutex<Engine>>,
     find: Arc<Mutex<Option<Find>>>,
+    palette: Arc<Mutex<Palette>>,
 }
 
 /// Turns a server's output into changes on the screen.
@@ -120,7 +128,12 @@ impl Terminal {
             scrolling_history: HISTORY_LINES,
             ..Default::default()
         };
-        let engine = Term::new(config, &size.usable(), Proxy(Arc::new(notify)));
+        let palette = Arc::new(Mutex::new(Palette::DARK));
+        let proxy = Proxy {
+            notify: Arc::new(notify),
+            palette: palette.clone(),
+        };
+        let engine = Term::new(config, &size.usable(), proxy);
         let engine = Arc::new(FairMutex::new(engine));
         let feeder = Feeder {
             engine: engine.clone(),
@@ -129,6 +142,7 @@ impl Terminal {
         let terminal = Self {
             engine,
             find: Default::default(),
+            palette,
         };
         (terminal, feeder)
     }
@@ -156,9 +170,19 @@ impl Terminal {
         self.engine.lock().scroll_display(scroll);
     }
 
-    pub fn frame(&self, palette: &Palette) -> Frame {
+    /// The colours to draw with, and to tell programs that ask.
+    pub fn palette(&self) -> Palette {
+        *lock(&self.palette)
+    }
+
+    pub fn set_palette(&self, palette: Palette) {
+        *lock(&self.palette) = palette;
+    }
+
+    pub fn frame(&self) -> Frame {
+        let palette = self.palette();
         let engine = self.engine.lock();
-        frame::build(&engine, self.finder().as_mut(), palette)
+        frame::build(&engine, self.finder().as_mut(), &palette)
     }
 
     /// The text on screen, one line per row.
@@ -217,7 +241,7 @@ impl Terminal {
     }
 
     fn finder(&self) -> MutexGuard<'_, Option<Find>> {
-        self.find.lock().unwrap_or_else(PoisonError::into_inner)
+        lock(&self.find)
     }
 }
 

@@ -8102,6 +8102,8 @@ dependencies = [
  "rand 0.10.5",
  "russh",
  "russh-sftp",
+ "serde",
+ "serde_json",
  "tempfile",
  "termirust-ssh",
  "termirust-terminal",
