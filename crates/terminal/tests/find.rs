@@ -43,12 +43,9 @@ fn typing_more_stays_on_the_match() {
 #[test]
 fn query_is_plain_text() {
     let t = terminal("abc a.c [x] a\\b");
-    for (query, column) in [("a.c", 4), ("[x]", 8), ("a\\b", 12), ("A.C", 99)] {
-        let found = t.find(query, Step::Nearest);
-        assert_eq!(found, column != 99, "{query}");
-        if found {
-            assert_eq!(current(&t).unwrap().1, column, "{query}");
-        }
+    for (query, column) in [("a.c", 4), ("[x]", 8), ("a\\b", 12)] {
+        assert!(t.find(query, Step::Nearest), "{query}");
+        assert_eq!(current(&t).unwrap().1, column, "{query}");
     }
     assert!(!t.find("missing", Step::Nearest));
     assert!(!t.find("", Step::Nearest));
@@ -69,4 +66,12 @@ fn survives_the_match_leaving_the_history() {
     feeder.feed("line\r\n".repeat(10_100).as_bytes());
     t.scroll(Scroll::Bottom);
     assert!(!t.find("needle", Step::Up));
+}
+
+#[test]
+fn case_never_matters() {
+    let t = terminal("An Error (1)");
+    for query in ["error", "ERROR", "an Error (1)"] {
+        assert!(t.find(query, Step::Nearest), "{query}");
+    }
 }

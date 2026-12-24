@@ -125,6 +125,10 @@ impl TestServer {
         wait_until(entry, || self.log().iter().any(|e| e == entry));
     }
 
+    pub fn wait_until_logged(&self, done: impl Fn(&[String]) -> bool) {
+        wait_until("the log", || done(&self.log()));
+    }
+
     pub fn wait_until_idle(&self) {
         wait_until("no open connections", || self.shared.open.load(SeqCst) == 0);
     }

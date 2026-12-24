@@ -10,8 +10,8 @@ use std::{
 };
 
 use gpui_kit::{
-    AnyWindowHandle, App, AppContext, Bounds, ElementId, Entity, ScrollDelta, TestAppContext,
-    VisualTestContext, Window, WindowBounds, WindowOptions, point, px,
+    AnyWindowHandle, App, AppContext, Bounds, ClipboardItem, ElementId, Entity, Pixels, Point,
+    ScrollDelta, TestAppContext, VisualTestContext, Window, WindowBounds, WindowOptions, point, px,
     test::{TestAppContextExt, TestWindowExt},
 };
 use termirust::{MIN_WINDOW_SIZE, device::KeyStore, session::Session};
@@ -237,6 +237,34 @@ impl Harness {
         });
     }
 
+    /// A point on the only terminal in view, in pixels from the corner of its first cell.
+    pub fn on_terminal(&mut self, x: f32, y: f32) -> Point<Pixels> {
+        let corner = self.ui(|window, _| window.find("terminal").bounds().origin);
+        corner + point(px(8. + x), px(4. + y))
+    }
+
+    /// Drags across the terminal with the left button.
+    pub fn drag(&mut self, from: (f32, f32), to: (f32, f32)) {
+        let from = self.on_terminal(from.0, from.1);
+        let to = self.on_terminal(to.0, to.1);
+        self.ui(|window, cx| window.drag(from, to, cx));
+    }
+
+    /// Turns the wheel over the terminal. Positive is up.
+    pub fn wheel(&mut self, lines: f32) {
+        let delta = ScrollDelta::Lines(point(0., lines));
+        self.ui(|window, cx| window.scroll("terminal", delta, cx));
+    }
+
+    pub fn clipboard(&mut self) -> Option<String> {
+        self.ui(|_, cx| cx.read_from_clipboard()?.text())
+    }
+
+    pub fn set_clipboard(&mut self, text: &str) {
+        let item = ClipboardItem::new_string(text.into());
+        self.ui(|_, cx| cx.write_to_clipboard(item));
+    }
+
     /// The text of every terminal in view, from left to right.
     pub fn screens(&mut self) -> Vec<String> {
         self.ui(|window, _| {
@@ -305,6 +333,20 @@ pub fn known(server: &TestServer, name: &str, password: &str) -> (Host, KnownSer
     (host, saved)
 }
 
+/// Starts the app with a saved host and connects to it.
+pub async fn connected(cx: &TestAppContext, server: &TestServer) -> (Harness, Host) {
+    let (host, saved) = known(server, "web", "hunter2");
+    let contents = Contents {
+        hosts: vec![host.clone()],
+        known_servers: vec![saved],
+        ..Default::default()
+    };
+    let mut h = Harness::unlocked(cx, contents).await;
+    h.double_click(row(&host));
+    h.wait_screen("$");
+    (h, host)
+}
+
 /// The ID of a host in the sidebar.
 pub fn row(host: &Host) -> String {
     format!("host-{}", host.id)
@@ -327,5 +369,8 @@ pub fn private_key(passphrase: &str) -> String {
 pub mod shortcut {
     const MAC: bool = cfg!(target_os = "macos");
     pub const CLOSE: &str = if MAC { "cmd-w" } else { "ctrl-shift-w" };
+    pub const COPY: &str = if MAC { "cmd-c" } else { "ctrl-shift-c" };
+    pub const PASTE: &str = if MAC { "cmd-v" } else { "ctrl-shift-v" };
+    pub const FIND: &str = if MAC { "cmd-f" } else { "ctrl-shift-f" };
     pub const SPLIT_RIGHT: &str = if MAC { "cmd-d" } else { "ctrl-shift-e" };
 }

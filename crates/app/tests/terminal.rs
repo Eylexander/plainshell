@@ -1,7 +1,7 @@
 mod common;
 
 use common::{
-    Harness, known, row,
+    Harness, connected, known, row,
     server::{Rules, TestServer, new_key},
     shortcut,
 };
@@ -14,15 +14,6 @@ fn contents(host: &Host, saved: Option<KnownServer>) -> Contents {
         known_servers: saved.into_iter().collect(),
         ..Default::default()
     }
-}
-
-/// Starts the app with a saved host and connects to it.
-async fn connected(cx: &TestAppContext, server: &TestServer) -> (Harness, Host) {
-    let (host, saved) = known(server, "web", "hunter2");
-    let mut h = Harness::unlocked(cx, contents(&host, Some(saved))).await;
-    h.double_click(row(&host));
-    h.wait_screen("$");
-    (h, host)
 }
 
 #[gpui_kit::test]

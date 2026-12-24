@@ -16,26 +16,26 @@ use gpui_kit::{
         ActiveTheme, Disableable, Sizable, StyledExt, WindowExt,
         button::{Button, ButtonVariant, ButtonVariants},
         dock::{BasePanel, Panel, PanelControl, PanelEvent},
-        menu::PopupMenu,
+        menu::{ContextMenuExt, PopupMenu},
     },
     div,
     prelude::*,
     px,
 };
 use termirust_ssh::{Error, Event, Identity, Output, Replier, Reply, Shell, Target, open_shell};
-use termirust_terminal::{
-    Feeder, Notice, Scroll, Size, Terminal,
-    input::{self, Modifiers},
-};
+use termirust_terminal::{Feeder, Mode, Notice, Scroll, Size, Terminal, input};
 use termirust_vault::KnownServer;
 
 use super::{
     ask::{Answered, AskForm, card, identity},
-    grid::{Grid, PALETTE, color},
+    find::FindBar,
+    grid::{Cells, Grid, PALETTE, color},
+    mouse::{Mouse, modifiers},
 };
 use crate::{
     actions::{
-        Close, NextTab, PageDown, PageUp, PreviousTab, SESSION, SplitDown, SplitRight, TERMINAL,
+        Close, Copy, Find, LIVE_TERMINAL, NextTab, PageDown, PageUp, Paste, PreviousTab, SESSION,
+        SplitDown, SplitRight, TERMINAL,
     },
     ui,
 };
@@ -82,7 +82,7 @@ pub struct TerminalView {
     waiting: Option<Target>,
     size: Option<Size>,
     shell: Option<Shell>,
-    terminal: Terminal,
+    pub(super) terminal: Terminal,
     /// The unused start of the terminal's output, until the first connection.
     feeder: Option<Feeder>,
     /// Whether there is text worth keeping on screen.
@@ -90,7 +90,9 @@ pub struct TerminalView {
     shared: Arc<Shared>,
     wake: Sender<()>,
     marked: String,
-    focus: FocusHandle,
+    pub(super) mouse: Mouse,
+    pub(super) find: Option<FindBar>,
+    pub(super) focus: FocusHandle,
     whole: FocusHandle,
     _focused: Subscription,
 }
@@ -197,6 +199,8 @@ impl TerminalView {
             shared,
             wake,
             marked: String::new(),
+            mouse: Mouse::default(),
+            find: None,
             focus: cx.focus_handle(),
             whole,
             _focused,
@@ -224,7 +228,9 @@ impl TerminalView {
     }
 
     /// Called while drawing, whenever the size may have changed.
-    pub(super) fn set_size(&mut self, size: Size, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn set_cells(&mut self, cells: Cells, window: &mut Window, cx: &mut Context<Self>) {
+        self.mouse.cells = Some(cells);
+        let size = cells.size();
         if self.size == Some(size) {
             return;
         }
@@ -358,11 +364,60 @@ impl TerminalView {
         });
     }
 
-    fn send(&mut self, bytes: Vec<u8>, cx: &mut Context<Self>) {
-        let Some(shell) = self.shell.as_ref().filter(|_| self.is_live()) else {
+    /// What the program in the terminal has asked for.
+    pub(super) fn mode(&self) -> Mode {
+        if self.is_live() {
+            self.terminal.mode()
+        } else {
+            Mode::empty()
+        }
+    }
+
+    /// Sends something that is not typed, so it neither scrolls nor ends a selection.
+    pub(super) fn send_quietly(&self, bytes: Vec<u8>) {
+        if let Some(shell) = self.shell.as_ref().filter(|_| self.is_live()) {
+            shell.send(bytes);
+        }
+    }
+
+    fn copy(&mut self, cx: &mut Context<Self>) {
+        if let Some(text) = self.terminal.selected_text() {
+            cx.write_to_clipboard(ClipboardItem::new_string(text));
+        }
+    }
+
+    fn paste_text(&mut self, text: String, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.is_live() || text.is_empty() {
             return;
-        };
-        shell.send(bytes);
+        }
+        if !input::paste_runs_commands(&text, self.mode()) {
+            self.send(input::paste(&text, self.mode()), cx);
+            return;
+        }
+        let text = SharedString::from(text);
+        let this = cx.weak_entity();
+        window.open_alert_dialog(cx, move |alert, _, cx| {
+            let (this, pasted) = (this.clone(), text.clone());
+            alert
+                .title("Paste several lines?")
+                .description(preview(&text, cx))
+                .confirm()
+                .ok_text("Paste")
+                .on_ok(move |_, window, cx| {
+                    let _ = this.update(cx, |this, cx| {
+                        this.focus.focus(window, cx);
+                        this.send(input::paste(&pasted, this.mode()), cx);
+                    });
+                    true
+                })
+        });
+    }
+
+    fn send(&mut self, bytes: Vec<u8>, cx: &mut Context<Self>) {
+        if !self.is_live() {
+            return;
+        }
+        self.send_quietly(bytes);
         self.terminal.clear_selection();
         self.terminal.scroll(Scroll::Bottom);
         cx.notify();
@@ -384,15 +439,59 @@ impl TerminalView {
         if !self.is_live() || event.prefer_character_input || key.modifiers.platform {
             return;
         }
-        let modifiers = Modifiers {
-            ctrl: key.modifiers.control,
-            alt: key.modifiers.alt,
-            shift: key.modifiers.shift,
-        };
+        let modifiers = modifiers(key.modifiers);
         if let Some(bytes) = input::key(&key.key, modifiers, self.terminal.mode()) {
             self.send(bytes, cx);
             cx.stop_propagation();
         }
+    }
+
+    fn screen(&self, window: &Window, cx: &Context<Self>) -> AnyElement {
+        let live = self.is_live();
+        let mouse_taken = self.program_has_mouse();
+        let grid = Grid {
+            view: cx.entity(),
+            terminal: self.terminal.clone(),
+            focus: self.focus.clone(),
+            live,
+            mouse_taken,
+            marked: self.marked.clone().into(),
+        };
+        let screen = div()
+            .id("terminal")
+            .role(Role::Terminal)
+            .aria_label(self.name.clone())
+            .when(window.is_a11y_active(), |screen| {
+                screen.aria_value(self.terminal.text())
+            })
+            .test_support()
+            .track_focus(&self.focus)
+            .key_context(if live { LIVE_TERMINAL } else { TERMINAL })
+            .on_key_down(cx.listener(Self::key_down))
+            .on_any_mouse_down(cx.listener(Self::mouse_down))
+            .on_scroll(cx.listener(Self::wheel))
+            .on_action(cx.listener(|this, _: &Copy, _, cx| this.copy(cx)))
+            .on_action(cx.listener(|this, _: &Paste, window, cx| {
+                if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
+                    this.paste_text(text, window, cx);
+                }
+            }))
+            .on_action(cx.listener(|this, _: &PageUp, _, cx| this.scroll(Scroll::PageUp, cx)))
+            .on_action(cx.listener(|this, _: &PageDown, _, cx| this.scroll(Scroll::PageDown, cx)))
+            .flex_1()
+            .min_h_0()
+            .w_full()
+            .px_2()
+            .py_1()
+            .bg(color(PALETTE.background))
+            .child(grid);
+        if mouse_taken {
+            return screen.into_any_element();
+        }
+        let focus = self.focus.clone();
+        screen
+            .context_menu(move |entries, _, _| menu(entries.action_context(focus.clone())))
+            .into_any_element()
     }
 
     fn close_button(&self, label: &'static str, cx: &Context<Self>) -> Button {
@@ -527,6 +626,48 @@ impl TerminalView {
     }
 }
 
+/// The start of what is about to be pasted.
+fn preview(text: &SharedString, cx: &App) -> AnyElement {
+    const LINES: usize = 8;
+    let lines: Vec<_> = text.lines().collect();
+    let more = lines.len().saturating_sub(LINES);
+    div()
+        .v_flex()
+        .gap_2()
+        .child("The server runs each line as soon as it arrives.")
+        .child(
+            div()
+                .id("paste-preview")
+                .role(Role::Label)
+                .test_support()
+                .aria_label(text.clone())
+                .v_flex()
+                .p_2()
+                .rounded(cx.theme().radius)
+                .bg(cx.theme().muted)
+                .font_family(cx.theme().mono_font_family.clone())
+                .children(lines.iter().take(LINES).map(|line| {
+                    // Keeps the height of empty lines.
+                    let line = if line.is_empty() { " " } else { line };
+                    div().truncate().child(line.to_owned())
+                })),
+        )
+        .when(more > 0, |preview| {
+            preview.child(format!("and {more} more"))
+        })
+        .into_any_element()
+}
+
+/// What can be done with a terminal, for its menus.
+fn menu(menu: PopupMenu) -> PopupMenu {
+    menu.menu("Copy", Box::new(Copy))
+        .menu("Paste", Box::new(Paste))
+        .menu("Find", Box::new(Find))
+        .separator()
+        .menu("Split right", Box::new(SplitRight))
+        .menu("Split down", Box::new(SplitDown))
+}
+
 /// Why a session ended.
 fn reason(result: &Result<(), Error>, cx: &App) -> AnyElement {
     match result {
@@ -597,25 +738,16 @@ impl Panel for TerminalView {
 
     fn dropdown_menu(
         &mut self,
-        menu: PopupMenu,
+        entries: PopupMenu,
         _: &mut Window,
         _: &mut Context<Self>,
     ) -> PopupMenu {
-        menu.menu("Split right", Box::new(SplitRight))
-            .menu("Split down", Box::new(SplitDown))
+        menu(entries)
     }
 }
 
 impl Render for TerminalView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let live = self.is_live();
-        let grid = Grid {
-            view: cx.entity(),
-            terminal: self.terminal.clone(),
-            focus: self.focus.clone(),
-            live,
-            marked: self.marked.clone().into(),
-        };
         div()
             .id(("session", cx.entity_id()))
             .key_context(SESSION)
@@ -627,38 +759,15 @@ impl Render for TerminalView {
             .on_action(cx.listener(|_, _: &SplitDown, _, cx| {
                 cx.emit(TerminalEvent::Split(Placement::Bottom));
             }))
+            .on_action(cx.listener(|this, _: &Find, window, cx| this.open_find(window, cx)))
             .on_action(cx.listener(|_, _: &NextTab, _, cx| cx.emit(TerminalEvent::Step(1))))
             .on_action(cx.listener(|_, _: &PreviousTab, _, cx| cx.emit(TerminalEvent::Step(-1))))
             .relative()
             .v_flex()
             .size_full()
-            .child(
-                div()
-                    .id("terminal")
-                    .role(Role::Terminal)
-                    .aria_label(self.name.clone())
-                    .when(window.is_a11y_active(), |screen| {
-                        screen.aria_value(self.terminal.text())
-                    })
-                    .test_support()
-                    .track_focus(&self.focus)
-                    .when(live, |screen| screen.key_context(TERMINAL))
-                    .on_key_down(cx.listener(Self::key_down))
-                    .on_action(cx.listener(|this, _: &PageUp, _, cx| {
-                        this.scroll(Scroll::PageUp, cx);
-                    }))
-                    .on_action(cx.listener(|this, _: &PageDown, _, cx| {
-                        this.scroll(Scroll::PageDown, cx);
-                    }))
-                    .flex_1()
-                    .min_h_0()
-                    .w_full()
-                    .px_2()
-                    .py_1()
-                    .bg(color(PALETTE.background))
-                    .child(grid),
-            )
+            .child(self.screen(window, cx))
             .children(self.bar(cx))
+            .children(self.find_bar(cx))
             .children(self.cover(cx))
     }
 }
@@ -696,6 +805,12 @@ impl EntityInputHandler for TerminalView {
     fn unmark_text(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         self.marked.clear();
         cx.notify();
+    }
+
+    fn paste(&mut self, item: ClipboardItem, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(text) = item.text() {
+            self.paste_text(text, window, cx);
+        }
     }
 
     fn replace_text_in_range(

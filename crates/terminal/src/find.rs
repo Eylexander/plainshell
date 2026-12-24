@@ -38,7 +38,8 @@ impl Find {
         Some(Self {
             query: query.into(),
             current: nearby,
-            pattern: RegexSearch::new(&pattern).ok()?,
+            // Without this, capital letters in the query would make case matter.
+            pattern: RegexSearch::new(&format!("(?i){pattern}")).ok()?,
         })
     }
 

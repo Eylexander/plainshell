@@ -1,13 +1,14 @@
 //! Draws a terminal's screen.
 
 use gpui_kit::{
-    App, BorderStyle, Bounds, Element, ElementId, ElementInputHandler, Entity, FocusHandle, Font,
-    FontStyle, FontWeight, GlobalElementId, Hsla, InspectorElementId, LayoutId, Pixels, Point,
-    SharedString, StrikethroughStyle, Style, TextAlign, TextRun, UnderlineStyle, Window, fill,
-    font, outline, point, px, relative, rgb, size,
+    App, BorderStyle, Bounds, CursorStyle, DispatchPhase, Element, ElementId, ElementInputHandler,
+    Entity, FocusHandle, Font, FontStyle, FontWeight, GlobalElementId, Hitbox, HitboxBehavior,
+    Hsla, InspectorElementId, LayoutId, MouseMoveEvent, MouseUpEvent, Pixels, Point, SharedString,
+    StrikethroughStyle, Style, TextAlign, TextRun, UnderlineStyle, Window, fill, font, outline,
+    point, px, relative, rgb, size,
 };
 use termirust_terminal::{
-    Cursor, CursorShape, Frame, HighlightKind, Palette, Rgb, Run, Size, Terminal,
+    Cell, Cursor, CursorShape, Frame, HighlightKind, Palette, Rgb, Run, Side, Size, Terminal,
 };
 
 use super::TerminalView;
@@ -52,7 +53,7 @@ impl Cells {
         }
     }
 
-    fn size(&self) -> Size {
+    pub fn size(&self) -> Size {
         Size {
             cols: (self.bounds.size.width / self.cell.width).max(2.) as u16,
             rows: (self.bounds.size.height / self.cell.height).max(1.) as u16,
@@ -72,6 +73,24 @@ impl Cells {
         Bounds::new(self.at(row, col), size(width, self.cell.height))
     }
 
+    /// The cell at a position, or the nearest one, and which half of it.
+    pub fn hit(&self, position: Point<Pixels>) -> (Cell, Side) {
+        let size = self.size();
+        let from = position - self.bounds.origin;
+        let (x, y) = (from.x / self.cell.width, from.y / self.cell.height);
+        let last = f32::from(size.cols);
+        let side = if x >= last || (x > 0. && x.fract() >= 0.5) {
+            Side::Right
+        } else {
+            Side::Left
+        };
+        let cell = Cell {
+            row: y.clamp(0., f32::from(size.rows - 1)) as u16,
+            col: x.clamp(0., last - 1.) as u16,
+        };
+        (cell, side)
+    }
+
     /// The cell the cursor is in, for placing input method windows.
     pub fn cursor_area(&self, cursor: Option<Cursor>) -> Bounds<Pixels> {
         cursor.map_or(self.bounds, |c| self.area(c.row, c.col, c.cells))
@@ -84,13 +103,15 @@ pub struct Grid {
     pub focus: FocusHandle,
     /// Whether typing goes to the server.
     pub live: bool,
+    /// Whether the program in the terminal uses the mouse, so there is no text to point at.
+    pub mouse_taken: bool,
     /// Text that an input method has not finished yet.
     pub marked: SharedString,
 }
 
 impl Element for Grid {
     type RequestLayoutState = ();
-    type PrepaintState = Cells;
+    type PrepaintState = (Cells, Hitbox);
 
     fn id(&self) -> Option<ElementId> {
         None
@@ -121,12 +142,11 @@ impl Element for Grid {
         (): &mut (),
         window: &mut Window,
         cx: &mut App,
-    ) -> Cells {
+    ) -> (Cells, Hitbox) {
         let cells = Cells::measure(bounds, window);
-        self.view.update(cx, |view, cx| {
-            view.set_size(cells.size(), window, cx);
-        });
-        cells
+        self.view
+            .update(cx, |view, cx| view.set_cells(cells, window, cx));
+        (cells, window.insert_hitbox(bounds, HitboxBehavior::Normal))
     }
 
     fn paint(
@@ -135,10 +155,27 @@ impl Element for Grid {
         _: Option<&InspectorElementId>,
         _: Bounds<Pixels>,
         (): &mut (),
-        cells: &mut Cells,
+        (cells, hitbox): &mut (Cells, Hitbox),
         window: &mut Window,
         cx: &mut App,
     ) {
+        if !self.mouse_taken {
+            window.set_cursor_style(CursorStyle::IBeam, hitbox);
+        }
+        let (view, hitbox) = (self.view.clone(), hitbox.clone());
+        window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
+            if phase == DispatchPhase::Bubble {
+                let inside = hitbox.is_hovered(window);
+                view.update(cx, |view, cx| view.mouse_move(event, inside, cx));
+            }
+        });
+        let view = self.view.clone();
+        window.on_mouse_event(move |event: &MouseUpEvent, phase, _, cx| {
+            if phase == DispatchPhase::Bubble {
+                view.update(cx, |view, cx| view.mouse_up(event, cx));
+            }
+        });
+
         let frame = self.terminal.frame(&PALETTE);
         if self.live {
             let input =
