@@ -1,59 +1,31 @@
 # TermiRust
 
-A simple, polished SSH client for the desktop, written in Rust.
+A simple, polished SSH client for Windows: a terminal, a file browser and saved commands for all your servers. Free, open source, and no account needed.
 
-> **Early development.** There is no release yet, but you can build it and use everything listed
-> below. "TermiRust" is a working name and may change before the first release.
+![A terminal next to the list of servers](docs/images/terminal-light.png)
 
-## What works today
+> **Not released yet.** Version 0.1.0 is almost ready. "TermiRust" is a working name and will probably change before then. Until the first release, you can [build it from source](#build-from-source).
 
-- Saved hosts with groups, tags and search, in a vault that encrypts everything
-- Signing in with a password, a private key, or the server's own prompts
-- A check of each server's identity, which blocks the connection if it changes
-- Terminal tabs and split panes, with history, find, copy and paste, and mouse support
-- Reconnecting without losing the text on screen
-- A file browser with this computer next to the server: upload, download, rename, delete and new
-  folders, for whole folders too
-- A list of transfers with progress, cancel and retry. An unfinished file never gets the real name
-- Snippets: saved commands to insert or run in a terminal
-- Running a snippet on several hosts at once, with the output and exit code of each. Nothing runs
-  before you have seen the command and chosen the hosts
-- A command palette that reaches every host, snippet and action from the keyboard
+## What it does
 
-Deleting a file is permanent on both sides. It does not go to the recycle bin.
+- **Keeps your servers together**, with groups, tags and search
+- **Encrypts everything you save**, from passwords to server names, with one master password
+- **Terminals in tabs and split panes**, with find, mouse support and light and dark themes
+- **Copies files and folders** between your computer and the server, with progress and retry
+- **Runs saved commands**, on one server or on many, with a separate result for each
+- **Checks each server's identity**, and blocks the connection if it changes
+- **Works from the keyboard**: a command palette reaches every server, command and action
 
-### Keyboard shortcuts
+You can sign in with a password, a private key, or a one-time code. The app contacts only the servers you connect to, and it sends no statistics.
 
-| | Windows and Linux | macOS |
-|---|---|---|
-| Command palette | Ctrl+Shift+P | Cmd+Shift+P |
-| Connect to the first match | Enter in the search box | same |
-| Copy, paste | Ctrl+Shift+C, Ctrl+Shift+V | Cmd+C, Cmd+V |
-| Find | Ctrl+Shift+F | Cmd+F |
-| Split right, down | Ctrl+Shift+E, Ctrl+Shift+O | Cmd+D, Cmd+Shift+D |
-| Close a terminal | Ctrl+Shift+W | Cmd+W |
-| Next, previous tab | Ctrl+Tab, Ctrl+Shift+Tab | same |
-| Scroll a page | Shift+PageUp, Shift+PageDown | same |
+## Get started
 
-If a program uses the mouse, hold Shift to select text.
+The [user guide](docs/guide.md) covers installing, connecting to a first server, copying files, shortcuts, backups and common problems.
 
-In a list of files, on every system:
+## What it cannot do yet
 
-| | |
-|---|---|
-| Open a folder, or copy a file to the other side | Enter |
-| Go to the folder above | Backspace |
-| Rename, delete | F2, Delete |
-| Refresh | F5 |
-
-## Planned for version one
-
-What works today, with settings, light and dark themes, a user guide and a Windows installer.
-
-It works without an account and sends no telemetry. Windows comes first. macOS and
-Linux builds will be published once they have been tested on real machines.
-
-The full plan is in the [design document](docs/superpowers/specs/2026-12-24-termirust-design.md).
+- SSH agents, jump hosts, port forwarding, and importing `~/.ssh/config`. These come next.
+- macOS and Linux. The code is meant for them too, but nobody has tried the app there, so there are no downloads.
 
 ## Build from source
 
@@ -71,6 +43,8 @@ cargo run
 ```
 
 The first build takes several minutes.
+
+The [design document](docs/superpowers/specs/2026-12-24-termirust-design.md) explains how it is built, and [packaging](packaging/README.md) how a release is made.
 
 ## Check your changes
 

@@ -1,0 +1,188 @@
+# TermiRust user guide
+
+TermiRust connects you to servers over SSH. It gives you a terminal, a file browser and saved commands, and keeps your servers and passwords in one encrypted file on your computer. You need no account.
+
+- [Install](#install)
+- [Add a server and connect](#add-a-server-and-connect)
+- [Sign in with a key](#sign-in-with-a-key)
+- [The terminal](#the-terminal)
+- [Copy files](#copy-files)
+- [Saved commands](#saved-commands)
+- [Settings](#settings)
+- [Keyboard shortcuts](#keyboard-shortcuts)
+- [Your data and backups](#your-data-and-backups)
+- [When something goes wrong](#when-something-goes-wrong)
+
+## Install
+
+You need Windows 10 or later on a 64-bit computer.
+
+1. Download the file ending in `setup.exe` from the project's releases page.
+2. Open it. Windows may say **Windows protected your PC**, because the installer is not signed. If you downloaded it from the releases page, choose **More info**, then **Run anyway**.
+3. Follow the installer. It installs the app only for you and needs no administrator.
+
+If you would rather not install anything, download the `.zip` file, unpack it, and open `termirust.exe`.
+
+To check that a download is complete, run `Get-FileHash` on it in PowerShell and compare the result with the line in `SHA256SUMS` on the same page.
+
+### Choose a master password
+
+The first time you open the app, it asks for a master password of at least 8 characters. This password protects your vault, the encrypted file with everything you save.
+
+**Nobody can recover a forgotten master password.** Keep it in a password manager or somewhere else safe.
+
+With **Remember on this device** switched on, the app opens without asking. The key is then kept in Windows Credential Manager, so anyone who can use your Windows account can open the vault.
+
+## Add a server and connect
+
+1. Choose **New host**.
+2. Enter the server's **Address**, such as `web-1.example.com`, and your **Username** on it. The port is 22 unless someone told you otherwise.
+3. Under **Sign in with**, choose **Password** and enter it. Leave it empty if you would rather type it each time.
+4. Choose **Save**, then double-click the server in the list.
+
+A **Name**, a **Group** and **Tags** are optional. They help when the list grows, because the search box looks through all of them.
+
+![The host list with a terminal open](images/terminal-light.png)
+
+### The first connection
+
+The first time you connect to a server, you see its **fingerprint**, a code that identifies it. Compare it with the one from whoever runs the server, then choose **Trust and connect**. Most hosting companies show it in their control panel. If you can already sign in to the server another way, this command prints it:
+
+```
+ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
+```
+
+### If the identity changes
+
+From then on the app checks that it reaches the same server. If the fingerprint is different, the connection is blocked and nothing is sent.
+
+That happens when a server was reinstalled. It also happens when someone is trying to read along. Ask whoever runs the server first. Only if the change is expected, choose **Trust the new identity…**
+
+## Sign in with a key
+
+1. Choose **Keys** at the bottom of the sidebar.
+2. Paste your **private key**, or choose **Choose file**. Keys are often in the `.ssh` folder of your user folder, in files such as `id_ed25519`. The file ending in `.pub` is not the private key.
+3. Give it a name, and enter its passphrase if it has one. Choose **Import**.
+4. Edit the server, set **Sign in with** to **Private key**, and choose the key.
+
+If a server asks for a one-time code, choose **Server prompts**. The app then shows the server's own questions.
+
+## The terminal
+
+Every connection opens in a tab. The menu at the right end of the tabs can split the terminal, so that you see several at once.
+
+- **Copy:** select text with the mouse, then press Ctrl+Shift+C. Ctrl+C goes to the program on the server and usually stops it.
+- **Paste:** press Ctrl+Shift+V. If that could run several commands at once, the app shows the text and asks first.
+- **Find:** press Ctrl+Shift+F.
+- **Select in programs that use the mouse,** such as `htop`: hold Shift while you select.
+
+If the connection drops, the text stays on screen. Press Enter to connect again.
+
+## Copy files
+
+Choose the folder button next to a server in the list. Your computer is on the left and the server is on the right.
+
+![Files on this computer next to files on the server](images/files-dark.png)
+
+- Double-click a folder to open it, or type a path and press Enter.
+- Select files or whole folders, then choose **Upload** or **Download**. They go to the folder that is open on the other side.
+- If something with the same name exists, nothing is replaced until you choose **Replace**.
+- **Transfers** at the bottom shows the progress. You can cancel a transfer or try it again.
+
+Files keep a temporary name until they are complete, so you never mistake half a file for a whole one.
+
+**Deleting is permanent on both sides.** Nothing goes to the recycle bin.
+
+## Saved commands
+
+Choose **Snippets** at the bottom of the sidebar to save commands you use often.
+
+- **In a terminal:** open the command palette with Ctrl+Shift+P, choose the snippet, then **Insert** to look at it first or **Run** to start it at once.
+- **On several servers:** choose **Run…** next to the snippet. Check the command, choose the servers, and start it. Each server gets its own result, with everything the command printed and whether it worked.
+
+![One command with the results of two servers](images/run-light.png)
+
+## Settings
+
+Choose the gear at the bottom of the sidebar to change:
+
+- **Theme:** light, dark, or the same as Windows. Terminals follow it.
+- **Text size** in terminals.
+- **Remember on this device**, and your master password.
+
+The lock next to the gear closes all connections and asks for the master password again.
+
+## Keyboard shortcuts
+
+Everything can be done from the keyboard. Tab moves between buttons and fields, and Enter presses a button. The arrow keys change a choice, such as the theme.
+
+| | |
+|---|---|
+| Command palette, for every server, snippet and action | Ctrl+Shift+P |
+| Copy, paste | Ctrl+Shift+C, Ctrl+Shift+V |
+| Find | Ctrl+Shift+F |
+| Split right, down | Ctrl+Shift+E, Ctrl+Shift+O |
+| Next, previous tab | Ctrl+Tab, Ctrl+Shift+Tab |
+| Close a tab | Ctrl+Shift+W |
+| Larger, smaller, normal text | Ctrl+Plus, Ctrl+Minus, Ctrl+0 |
+| Scroll a page | Shift+Page Up, Shift+Page Down |
+
+In a terminal, Tab goes to the server. Use the command palette to leave it.
+
+In the list of servers:
+
+| | |
+|---|---|
+| Choose a server | Up, Down, Home, End |
+| Connect | Enter |
+| Go from the search box to the list | Down |
+| Connect to the first match | Enter in the search box |
+
+In a list of files:
+
+| | |
+|---|---|
+| Open a folder, or copy a file to the other side | Enter |
+| Go to the folder above | Backspace |
+| Rename, delete | F2, Delete |
+| Refresh | F5 |
+
+## Your data and backups
+
+Everything you save is in one folder. To open it, press Windows+R and enter:
+
+```
+%APPDATA%\TermiRust\data
+```
+
+| File | What it holds |
+|---|---|
+| `vault.trv` | Your servers, passwords, keys and snippets, encrypted with your master password |
+| `vault.trv.bak` | The vault as it was before the last change |
+| `settings.json` | Theme, text size and window size, not encrypted |
+
+**To make a backup,** copy `vault.trv` somewhere safe. **To move to another computer,** install the app there and put `vault.trv` in the same folder before you open it.
+
+The app contacts only the servers you connect to. It sends no statistics and does not look for updates.
+
+**To uninstall,** close the app and use Windows Settings, under Apps. Your vault stays. Delete the `TermiRust` folder in `%APPDATA%` if you want it gone too.
+
+## When something goes wrong
+
+| Message | What to do |
+|---|---|
+| **That password is not right, or the vault file is damaged.** | Check Caps Lock and the keyboard layout. If you are sure of the password, restore a backup as described below. |
+| **The vault file is damaged. A backup is kept next to it, ending in .bak.** | Close the app. Rename `vault.trv` to something else, then rename `vault.trv.bak` to `vault.trv`. The last change is lost. |
+| **The vault is already open in another window.** | The app is already running. Look for its window. |
+| **Could not find “web-1.example.com”.** | The address has a typing error, or you are not connected to the network. Some servers need a VPN. |
+| **The server cannot be reached.** | Check the address and the port. The server may be off, or a firewall may be in the way. |
+| **The server did not answer in time.** | Usually a firewall, or a server that is off. |
+| **This is not an SSH server, or it is turning connections away right now.** | Check the port. If it is right, wait a few minutes: some servers block you for a while after several wrong passwords. |
+| **The server did not accept the password.** | Check the username as well as the password. |
+| **The server did not accept the key.** | The matching public key has to be in `~/.ssh/authorized_keys` on the server. |
+| **This server does not accept a password.** | The message says what the server accepts. Edit the server and change **Sign in with**. |
+| **The server does not offer file transfer.** | File transfer (SFTP) is switched off on that server. The terminal still works. |
+
+If you forgot your master password, the vault cannot be opened. Close the app, delete `vault.trv` and `vault.trv.bak`, and start again.
+
+To report a problem, open an issue on the project's page. Leave out passwords, private keys and the names of your servers. For a security problem, see [SECURITY.md](../SECURITY.md) instead.

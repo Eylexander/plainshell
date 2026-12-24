@@ -98,20 +98,22 @@
 
 **Files:** `packaging/windows/{build.ps1,installer.iss}`, `about.{toml,hbs}`, `.github/workflows/release.yml`, `packaging/README.md`
 
-- [ ] `build.ps1` makes `dist/` with the installer, the zip and `SHA256SUMS`; the program needs no DLL that Windows lacks
-- [ ] Install, start, install again over a running copy, and uninstall; the vault stays and nothing else does
-- [ ] `release.yml`: on a tag `v*` that matches the version, run all tests, build, attest where it was built, and make a draft release; check it with `actionlint`; commit
+- [x] `build.ps1` makes `dist/` with the installer, the zip and `SHA256SUMS`; the program needs no DLL that Windows lacks
+- [x] Install, start, install again over a running copy, and uninstall; the vault stays and nothing else does
+- [x] `release.yml`: on a tag `v*` that matches the version, run all tests, build, attest where it was built, and make a draft release; check it with `actionlint`; commit
 
 ### Task 7: User guide
 
 **Files:** `docs/guide.md`, `docs/images/*.png`, `README.md`, `SECURITY.md`, `CHANGELOG.md`
 
-- [ ] Guide: install (with the Windows warning about unsigned programs), first host, identity question, files, snippets, shortcuts, settings, where the data is, backup, forgotten password, common errors with their exact wording; screenshots show made-up servers only
-- [ ] README for people who arrive to use the app, building from source further down; `SECURITY.md` for a released app; commit
+- [x] Guide: install (with the Windows warning about unsigned programs), first host, identity question, files, snippets, shortcuts, settings, where the data is, backup, forgotten password, common errors with their exact wording; screenshots show made-up servers only
+- [x] README for people who arrive to use the app, building from source further down; `SECURITY.md` for a released app; commit
 
 ### Task 8: Check the whole stage
 
-- [ ] Every check from the README passes
-- [ ] By hand on Windows with the installed release build, against a real Linux server: the design's list of seven, in both themes; speed and memory of the release build with endless output
-- [ ] Follow the guide from the first line as a new user would
-- [ ] Search the vault, the settings and any files written for the test password, host name and snippet; none appears
+- [x] Every check from the README passes
+- [x] By hand on Windows with the installed release build, against a real Linux server: the design's list of seven, in both themes; speed and memory of the release build with endless output
+- [x] Follow the guide from the first line as a new user would
+- [x] Search the vault, the settings and any files written for the test password, host name and snippet; none appears
+
+Not done by hand: pasting several lines, and signing in with a key as the guide describes. Tests cover both. The release workflow has never run, because there is no repository on GitHub yet.
