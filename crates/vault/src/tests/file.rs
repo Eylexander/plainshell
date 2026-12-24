@@ -250,6 +250,7 @@ fn version_1_fixture_still_opens() {
     fs::write(&f.path, include_bytes!("../../tests/fixtures/v1.trv")).unwrap();
     let vault = f.open(PASSWORD).unwrap();
     assert_eq!(vault.contents().hosts[0].name, "fixture-host");
+    assert!(vault.contents().known_servers.is_empty());
 }
 
 /// Run once per format version, with `cargo test -- --ignored write_fixture`.

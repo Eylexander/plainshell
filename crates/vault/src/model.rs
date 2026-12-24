@@ -65,6 +65,21 @@ pub struct StoredKey {
     pub passphrase: Option<Secret>,
 }
 
+/// The identity a server showed when the user first accepted it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct KnownServer {
+    pub address: String,
+    pub port: u16,
+    pub algorithm: String,
+    pub fingerprint: String,
+}
+
+impl KnownServer {
+    fn is_at(&self, address: &str, port: u16) -> bool {
+        self.port == port && self.address.eq_ignore_ascii_case(address)
+    }
+}
+
 /// The names of the hosts that still sign in with a key.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("This key is still used by: {}", .0.join(", "))]
@@ -76,6 +91,7 @@ pub struct KeyInUse(pub Vec<String>);
 pub struct Contents {
     pub hosts: Vec<Host>,
     pub keys: Vec<StoredKey>,
+    pub known_servers: Vec<KnownServer>,
 }
 
 impl Contents {
@@ -88,6 +104,17 @@ impl Contents {
 
     pub fn remove_host(&mut self, id: HostId) {
         self.hosts.retain(|h| h.id != id);
+    }
+
+    pub fn known_server(&self, address: &str, port: u16) -> Option<&KnownServer> {
+        self.known_servers.iter().find(|s| s.is_at(address, port))
+    }
+
+    /// Remembers a server, replacing what was known about that address and port.
+    pub fn trust(&mut self, server: KnownServer) {
+        self.known_servers
+            .retain(|s| !s.is_at(&server.address, server.port));
+        self.known_servers.push(server);
     }
 
     pub fn upsert_key(&mut self, key: StoredKey) {

@@ -1,5 +1,5 @@
 use super::{host, secret};
-use crate::{Auth, Contents, Host, KeyId, StoredKey, by_group, search};
+use crate::{Auth, Contents, Host, KeyId, KnownServer, StoredKey, by_group, search};
 
 fn names(hosts: Vec<&Host>) -> Vec<&str> {
     hosts.into_iter().map(|h| h.name.as_str()).collect()
@@ -57,6 +57,39 @@ fn key_in_use_is_not_removed() {
     contents.remove_host(host_id);
     contents.remove_key(id).unwrap();
     assert!(contents.keys.is_empty());
+}
+
+fn server(address: &str, port: u16, fingerprint: &str) -> KnownServer {
+    KnownServer {
+        address: address.into(),
+        port,
+        algorithm: "ssh-ed25519".into(),
+        fingerprint: fingerprint.into(),
+    }
+}
+
+#[test]
+fn trusting_replaces_only_the_same_address_and_port() {
+    let mut contents = Contents::default();
+    contents.trust(server("web", 22, "one"));
+    contents.trust(server("web", 2222, "two"));
+    contents.trust(server("db", 22, "three"));
+    contents.trust(server("web", 22, "new"));
+    let found = |address, port| Some(&contents.known_server(address, port)?.fingerprint[..]);
+    assert_eq!(found("web", 22), Some("new"));
+    assert_eq!(found("web", 2222), Some("two"));
+    assert_eq!(found("db", 22), Some("three"));
+    assert_eq!(found("db", 23), None);
+    assert_eq!(contents.known_servers.len(), 3);
+}
+
+#[test]
+fn server_addresses_ignore_case() {
+    let mut contents = Contents::default();
+    contents.trust(server("Web.Example.com", 22, "one"));
+    assert!(contents.known_server("web.example.COM", 22).is_some());
+    contents.trust(server("web.example.com", 22, "two"));
+    assert_eq!(contents.known_servers.len(), 1);
 }
 
 #[test]

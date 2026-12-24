@@ -9,7 +9,7 @@ mod secret;
 
 pub use crypto::DataKey;
 pub use file::{MIN_PASSWORD_CHARS, Vault, VaultError};
-pub use model::{Auth, Contents, Host, HostId, KeyId, KeyInUse, StoredKey};
+pub use model::{Auth, Contents, Host, HostId, KeyId, KeyInUse, KnownServer, StoredKey};
 pub use search::{by_group, search};
 pub use secret::Secret;
 
