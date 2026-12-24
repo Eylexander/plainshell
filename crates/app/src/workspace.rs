@@ -1,42 +1,60 @@
-//! The main window: a sidebar next to the open page.
+//! The main window: a sidebar next to the open terminals, or the page that covers them.
 
 use std::rc::Rc;
 
 use gpui_kit::{
-    AnyElement, App, Context, Entity, IntoElement, Render, Role, SharedString, Subscription,
-    TestSupportExt, Window,
+    AnyElement, Context, Entity, EntityId, Focusable, IntoElement, Render, Role, SharedString,
+    Subscription, TestSupportExt, Window,
+    base::Placement,
     component::{
-        ActiveTheme, Icon, IconName, Sizable, StyledExt, WindowExt,
-        button::{Button, ButtonVariant, ButtonVariants},
-        input::{Input, InputEvent, InputState},
-        list::ListItem,
-        scroll::ScrollableElement,
+        ActiveTheme, StyledExt, WindowExt,
+        button::ButtonVariant,
+        dock::{
+            DockArea, DockPlacement, DockSkin, InsertTarget, PaneRef, PanelId, PanelStyle,
+            panel_handle,
+        },
+        input::{InputEvent, InputState},
     },
     div,
     prelude::*,
-    px,
 };
-use termirust_vault::{Host, HostId, KeyId, Vault, by_group, search};
+use termirust_ssh::{DEFAULT_TIMEOUT, Identity, SignIn, Target, Zeroizing};
+use termirust_vault::{Auth, Contents, Host, HostId, KeyId, Secret, Vault};
 
 use crate::{
     host_form::{HostForm, HostFormEvent},
     keys_page::{KeysEvent, KeysPage},
+    terminal::{TerminalEvent, TerminalView},
     ui,
 };
 
-const SIDEBAR_WIDTH: f32 = 240.;
-
-type Lock = dyn Fn(&mut Window, &mut App);
+type Lock = dyn Fn(&mut Window, &mut gpui_kit::App);
 
 pub struct Workspace {
-    vault: Vault,
+    pub(crate) vault: Vault,
     lock: Rc<Lock>,
-    search: Entity<InputState>,
-    page: Page,
+    pub(crate) search: Entity<InputState>,
+    /// The host in the sidebar that was clicked last, and the one under the pointer. Both show
+    /// their buttons.
+    pub(crate) selected: Option<HostId>,
+    pub(crate) hovered: Option<HostId>,
+    pub(crate) page: Page,
+    dock: Entity<DockArea>,
+    _skin: Rc<DockSkin>,
+    sessions: Vec<Session>,
+    /// The terminal used last. New ones open next to it.
+    current: Option<EntityId>,
     _search_changed: Subscription,
 }
 
-enum Page {
+struct Session {
+    host: HostId,
+    view: Entity<TerminalView>,
+    _events: Subscription,
+}
+
+pub(crate) enum Page {
+    /// The open terminals, or a hint when there are none.
     Home,
     Host {
         id: Option<HostId>,
@@ -50,10 +68,11 @@ enum Page {
 }
 
 #[derive(Clone, Copy)]
-enum Destination {
+pub(crate) enum Destination {
     Home,
     NewHost,
     Host(HostId),
+    Connect(HostId),
     Keys,
     Lock,
 }
@@ -61,27 +80,54 @@ enum Destination {
 impl Workspace {
     pub fn new(
         vault: Vault,
-        lock: impl Fn(&mut Window, &mut App) + 'static,
+        lock: impl Fn(&mut Window, &mut gpui_kit::App) + 'static,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
         let search = cx.new(|cx| InputState::new(window, cx).placeholder("Search"));
-        let _search_changed = cx.subscribe(&search, |_, _, event, cx| {
-            if matches!(event, InputEvent::Change) {
-                cx.notify();
-            }
+        let _search_changed =
+            cx.subscribe_in(&search, window, |this, _, event, window, cx| match event {
+                InputEvent::Change => cx.notify(),
+                InputEvent::PressEnter { .. } => {
+                    if let Some(id) = this.first_match(cx) {
+                        this.leave_for(Destination::Connect(id), window, cx);
+                    }
+                }
+                _ => {}
+            });
+        let (dock, skin) = DockSkin::dock_area("terminals", None, window, cx);
+        skin.set_panel_style(PanelStyle::TabBar, cx);
+        skin.set_close_button_visible(true, cx);
+        skin.set_toggle_button_visible(false, cx);
+        dock.update(cx, |dock, cx| dock.set_center_emptiable(true, window, cx));
+
+        let this = cx.weak_entity();
+        window.on_window_should_close(cx, move |window, cx| {
+            this.update(cx, |this, cx| this.may_close(window, cx))
+                .unwrap_or(true)
         });
         Self {
             vault,
             lock: Rc::new(lock),
             search,
+            selected: None,
+            hovered: None,
             page: Page::Home,
+            dock,
+            _skin: skin,
+            sessions: vec![],
+            current: None,
             _search_changed,
         }
     }
 
     /// Goes somewhere else, after checking that no edits would be lost.
-    fn leave_for(&mut self, to: Destination, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn leave_for(
+        &mut self,
+        to: Destination,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let unsaved = match &self.page {
             Page::Host { form, .. } => form.update(cx, |form, cx| form.has_changes(cx)),
             _ => false,
@@ -102,17 +148,208 @@ impl Workspace {
 
     fn go(&mut self, to: Destination, window: &mut Window, cx: &mut Context<Self>) {
         match to {
-            Destination::Home => self.page = Page::Home,
+            Destination::Home => {
+                self.page = Page::Home;
+                self.focus_current(window, cx);
+            }
             Destination::NewHost => self.open_form(None, window, cx),
             Destination::Host(id) => self.open_form(Some(id), window, cx),
-            Destination::Keys => self.open_keys(window, cx),
-            Destination::Lock => {
-                let lock = self.lock.clone();
-                // Locking replaces this view, which must not happen during its update.
-                window.defer(cx, move |window, cx| lock(window, cx));
+            Destination::Connect(id) => {
+                self.page = Page::Home;
+                self.open_terminal(id, None, window, cx);
             }
+            Destination::Keys => self.open_keys(window, cx),
+            Destination::Lock => match self.open_connections(cx) {
+                0 => self.lock_now(window, cx),
+                open => self.confirm(
+                    "Lock the vault?",
+                    ends(open),
+                    "Lock",
+                    |this, window, cx| this.lock_now(window, cx),
+                    window,
+                    cx,
+                ),
+            },
         }
         cx.notify();
+    }
+
+    fn lock_now(&self, window: &mut Window, cx: &mut Context<Self>) {
+        let lock = self.lock.clone();
+        // Locking replaces this view, which must not happen during its update.
+        window.defer(cx, move |window, cx| lock(window, cx));
+    }
+
+    fn open_connections(&self, cx: &Context<Self>) -> usize {
+        let open = self.sessions.iter().filter(|s| s.view.read(cx).is_open());
+        open.count()
+    }
+
+    pub(crate) fn is_connected(&self, host: HostId, cx: &Context<Self>) -> bool {
+        let mut sessions = self.sessions.iter().filter(|s| s.host == host);
+        sessions.any(|s| s.view.read(cx).is_live())
+    }
+
+    /// Whether the window can close now. If not, the user has been asked.
+    fn may_close(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let open = self.open_connections(cx);
+        if open > 0 && !window.has_active_dialog(cx) {
+            self.confirm(
+                "Close TermiRust?",
+                ends(open),
+                "Close",
+                |_, window, _| window.remove_window(),
+                window,
+                cx,
+            );
+        }
+        open == 0
+    }
+
+    /// Connects to a host, in a new tab or beside another terminal.
+    fn open_terminal(
+        &mut self,
+        id: HostId,
+        beside: Option<(EntityId, Placement)>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let contents = self.vault.contents();
+        let Some(host) = contents.hosts.iter().find(|h| h.id == id) else {
+            return;
+        };
+        let (name, target) = (host.name.clone(), target(contents, host));
+        let view = cx.new(|cx| TerminalView::new(name, target, window, cx));
+        let _events = cx.subscribe_in(&view, window, Self::on_terminal);
+
+        let panel = PanelId::from(view.entity_id());
+        let current = self.current.map(PanelId::from);
+        self.dock.update(cx, |dock, cx| {
+            let tree = dock.layout(DockPlacement::Center);
+            let node = |panel| tree.and_then(|tree| tree.find_panel_node(panel));
+            let to = match beside {
+                Some((other, placement)) => node(other.into()).map(|node| InsertTarget::Split {
+                    node,
+                    placement,
+                    size: None,
+                }),
+                None => current.and_then(node).map(|node| InsertTarget::Tabs {
+                    node,
+                    ix: None,
+                    activate: true,
+                }),
+            };
+            // Panels always arrive in the first group, which changes the tab it shows.
+            let shown = shown_panels(dock);
+            dock.add_panel_view(
+                panel_handle(view.clone()),
+                DockPlacement::Center,
+                None,
+                window,
+                cx,
+            );
+            let Some(to) = to else {
+                return;
+            };
+            dock.move_panel(panel, to, window, cx);
+            let tree = dock.layout(DockPlacement::Center);
+            let home = tree.and_then(|tree| tree.find_panel_node(panel));
+            for other in shown {
+                let tree = dock.layout(DockPlacement::Center);
+                if tree.and_then(|tree| tree.find_panel_node(other)) != home {
+                    dock.select_panel(other, window, cx);
+                }
+            }
+        });
+        self.current = Some(view.entity_id());
+        self.sessions.push(Session {
+            host: id,
+            view,
+            _events,
+        });
+        self.focus_current(window, cx);
+        cx.notify();
+    }
+
+    fn on_terminal(
+        &mut self,
+        view: &Entity<TerminalView>,
+        event: &TerminalEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let id = view.entity_id();
+        let session = self.sessions.iter().find(|s| s.view == *view);
+        let Some(host) = session.map(|s| s.host) else {
+            return;
+        };
+        match event {
+            TerminalEvent::Trust(server) => {
+                let server = server.clone();
+                if let Err(error) = self.vault.update(|c| c.trust(server)) {
+                    window.push_notification(error.to_string(), cx);
+                }
+            }
+            TerminalEvent::Reconnect => {
+                let contents = self.vault.contents();
+                match contents.hosts.iter().find(|h| h.id == host) {
+                    Some(host) => {
+                        let target = target(contents, host);
+                        view.update(cx, |view, cx| view.connect(target, window, cx));
+                    }
+                    None => window.push_notification("This host is no longer saved.", cx),
+                }
+            }
+            TerminalEvent::Edit => self.leave_for(Destination::Host(host), window, cx),
+            TerminalEvent::Split(placement) => {
+                self.open_terminal(host, Some((id, *placement)), window, cx);
+            }
+            TerminalEvent::Step(by) => self.step(id, *by, window, cx),
+            TerminalEvent::Focused => self.current = Some(id),
+            TerminalEvent::Close => {
+                let view = view.clone();
+                self.dock
+                    .update(cx, |dock, cx| dock.remove_panel(view, window, cx));
+            }
+            TerminalEvent::Closed => {
+                self.sessions.retain(|s| s.view != *view);
+                if self.current == Some(id) {
+                    self.current = None;
+                }
+                cx.notify();
+            }
+            TerminalEvent::Changed => cx.notify(),
+        }
+    }
+
+    /// Gives the keyboard back to the terminal used last.
+    fn focus_current(&self, window: &mut Window, cx: &mut Context<Self>) {
+        let mut views = self.sessions.iter().map(|s| &s.view);
+        if let Some(view) = views.find(|v| Some(v.entity_id()) == self.current) {
+            view.focus_handle(cx).focus(window, cx);
+        }
+    }
+
+    /// Shows another tab of the group that a terminal is in.
+    fn step(&mut self, from: EntityId, by: isize, window: &mut Window, cx: &mut Context<Self>) {
+        let from = PanelId::from(from);
+        let dock = self.dock.read(cx);
+        let next = dock.layout(DockPlacement::Center).and_then(|tree| {
+            let group = tree.find_node(tree.find_panel_node(from)?)?;
+            let PaneRef::Tabs { panels, .. } = group.kind() else {
+                return None;
+            };
+            let at = panels.iter().position(|p| *p == from)? as isize;
+            Some(panels[(at + by).rem_euclid(panels.len() as isize) as usize])
+        });
+        let Some(next) = next else {
+            return;
+        };
+        self.dock
+            .update(cx, |dock, cx| dock.select_panel(next, window, cx));
+        let mut views = self.sessions.iter().map(|s| s.view.entity_id());
+        self.current = views.find(|id| PanelId::from(*id) == next);
+        self.focus_current(window, cx);
     }
 
     fn open_form(&mut self, id: Option<HostId>, window: &mut Window, cx: &mut Context<Self>) {
@@ -215,20 +452,20 @@ impl Workspace {
     fn confirm(
         &self,
         title: impl Into<SharedString>,
-        text: &'static str,
+        text: impl Into<SharedString>,
         action: &'static str,
         then: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let title = title.into();
+        let (title, text) = (title.into(), text.into());
         let then = Rc::new(then);
         let this = cx.weak_entity();
         window.open_alert_dialog(cx, move |alert, _, _| {
             let (this, then) = (this.clone(), then.clone());
             alert
                 .title(title.clone())
-                .description(text)
+                .description(text.clone())
                 .confirm()
                 .ok_text(action)
                 .ok_variant(ButtonVariant::Danger)
@@ -237,135 +474,6 @@ impl Workspace {
                     true
                 })
         });
-    }
-
-    fn host_row(&self, host: &Host, cx: &Context<Self>) -> AnyElement {
-        let id = host.id;
-        let open = matches!(self.page, Page::Host { id: Some(open), .. } if open == id);
-        let row_id = SharedString::from(format!("host-{id}"));
-        div()
-            .id(row_id.clone())
-            .test_support()
-            .child(
-                ListItem::new(SharedString::from(format!("{row_id}-item")))
-                    .selected(open)
-                    .rounded(cx.theme().radius)
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.leave_for(Destination::Host(id), window, cx);
-                    }))
-                    .child(
-                        div()
-                            .v_flex()
-                            .min_w_0()
-                            .child(div().truncate().text_sm().child(host.name.clone()))
-                            .child(
-                                div()
-                                    .truncate()
-                                    .text_xs()
-                                    .text_color(cx.theme().muted_foreground)
-                                    .child(format!("{}@{}", host.username, host.address)),
-                            ),
-                    ),
-            )
-            .into_any_element()
-    }
-
-    fn host_list(&self, cx: &Context<Self>) -> AnyElement {
-        let hosts = &self.vault.contents().hosts;
-        let found = search(hosts, &self.search.read(cx).value());
-        if found.is_empty() && !hosts.is_empty() {
-            return div()
-                .id("no-matches")
-                .role(Role::Status)
-                .test_support()
-                .aria_label("No matching hosts")
-                .p_2()
-                .child(ui::hint("No matching hosts", cx))
-                .into_any_element();
-        }
-        let groups = by_group(found);
-        let only_ungrouped = groups.iter().all(|(group, _)| group.is_none());
-        div()
-            .v_flex()
-            .gap_3()
-            .children(groups.into_iter().map(|(group, hosts)| {
-                let heading = group.map_or("Other".into(), |g| SharedString::from(g.to_owned()));
-                div()
-                    .v_flex()
-                    .when(!only_ungrouped, |section| {
-                        section.child(
-                            div()
-                                .px_2()
-                                .pb_1()
-                                .text_xs()
-                                .font_semibold()
-                                .text_color(cx.theme().muted_foreground)
-                                .child(heading),
-                        )
-                    })
-                    .children(hosts.into_iter().map(|host| self.host_row(host, cx)))
-            }))
-            .into_any_element()
-    }
-
-    fn sidebar(&self, cx: &Context<Self>) -> impl IntoElement {
-        let link =
-            |id: &'static str, label: &'static str, to: Destination| {
-                Button::new(id).ghost().small().label(label).on_click(
-                    cx.listener(move |this, _, window, cx| this.leave_for(to, window, cx)),
-                )
-            };
-        div()
-            .v_flex()
-            .flex_none()
-            .w(px(SIDEBAR_WIDTH))
-            .h_full()
-            .bg(cx.theme().sidebar)
-            .border_r_1()
-            .border_color(cx.theme().sidebar_border)
-            .child(
-                div()
-                    .v_flex()
-                    .gap_2()
-                    .p_3()
-                    .child(
-                        Input::new(&self.search)
-                            .id("search")
-                            .aria_label("Search hosts")
-                            .small()
-                            .cleanable(true)
-                            .prefix(Icon::new(IconName::Search).small()),
-                    )
-                    .child(
-                        Button::new("new-host")
-                            .primary()
-                            .small()
-                            .icon(IconName::Plus)
-                            .label("New host")
-                            .on_click(cx.listener(|this, _, window, cx| {
-                                this.leave_for(Destination::NewHost, window, cx);
-                            })),
-                    ),
-            )
-            .child(
-                div().flex_1().min_h_0().child(
-                    div()
-                        .size_full()
-                        .px_2()
-                        .child(self.host_list(cx))
-                        .overflow_y_scrollbar(),
-                ),
-            )
-            .child(
-                div()
-                    .flex()
-                    .justify_between()
-                    .p_2()
-                    .border_t_1()
-                    .border_color(cx.theme().sidebar_border)
-                    .child(link("keys", "Keys", Destination::Keys))
-                    .child(link("lock", "Lock", Destination::Lock)),
-            )
     }
 
     fn home(&self, cx: &Context<Self>) -> AnyElement {
@@ -380,7 +488,7 @@ impl Workspace {
             (
                 "home",
                 "Choose a host",
-                "Pick one from the list to edit it.",
+                "Double-click one in the list to connect.",
             )
         };
         div()
@@ -407,7 +515,8 @@ impl Workspace {
 impl Render for Workspace {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let page = match &self.page {
-            Page::Home => self.home(cx),
+            Page::Home if self.sessions.is_empty() => self.home(cx),
+            Page::Home => self.dock.clone().into_any_element(),
             Page::Host { form, .. } => form.clone().into_any_element(),
             Page::Keys { page, .. } => page.clone().into_any_element(),
         };
@@ -418,5 +527,54 @@ impl Render for Workspace {
             .text_color(cx.theme().foreground)
             .child(self.sidebar(cx))
             .child(div().flex_1().min_w_0().h_full().child(page))
+    }
+}
+
+fn ends(connections: usize) -> String {
+    match connections {
+        1 => "This ends the open connection.".into(),
+        n => format!("This ends {n} open connections."),
+    }
+}
+
+/// The tab that each group shows.
+fn shown_panels(dock: &DockArea) -> Vec<PanelId> {
+    let mut shown = vec![];
+    if let Some(tree) = dock.layout(DockPlacement::Center) {
+        tree.root().walk(&mut |node| {
+            if let PaneRef::Tabs { panels, active_ix } = node.kind() {
+                shown.extend(panels.get(active_ix));
+            }
+        });
+    }
+    shown
+}
+
+/// Everything needed to connect to a host, as it is saved now.
+fn target(contents: &Contents, host: &Host) -> Target {
+    let secret = |s: &Secret| Zeroizing::new(s.expose().to_owned());
+    let sign_in = match &host.auth {
+        Auth::Password(saved) => SignIn::Password(saved.as_ref().map(secret)),
+        Auth::Key(id) => match contents.keys.iter().find(|k| k.id == *id) {
+            Some(key) => SignIn::Key {
+                private: secret(&key.private),
+                passphrase: key.passphrase.as_ref().map(secret),
+            },
+            // Cannot happen, since a key that is in use cannot be deleted.
+            None => SignIn::Interactive,
+        },
+        Auth::Interactive => SignIn::Interactive,
+    };
+    let known = contents.known_server(&host.address, host.port);
+    Target {
+        address: host.address.clone(),
+        port: host.port,
+        username: host.username.clone(),
+        sign_in,
+        known: known.map(|server| Identity {
+            algorithm: server.algorithm.clone(),
+            fingerprint: server.fingerprint.clone(),
+        }),
+        timeout: DEFAULT_TIMEOUT,
     }
 }

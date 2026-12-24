@@ -20,7 +20,7 @@ fn main() {
         std::process::exit(1);
     };
     application().with_assets(assets::Assets).run(move |cx| {
-        gpui_kit::init(cx);
+        termirust::init(cx);
 
         let bounds = Bounds::centered(None, size(px(1200.), px(760.)), cx);
         let options = WindowOptions {

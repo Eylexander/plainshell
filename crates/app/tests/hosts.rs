@@ -4,6 +4,12 @@ use common::{Harness, host, row};
 use gpui_kit::{TestAppContext, test::TestWindowExt};
 use termirust_vault::{Auth, Contents, Host, Secret};
 
+/// Opens a host's form the way a person does: select it, then choose Edit.
+fn edit(h: &mut Harness, host: &Host) {
+    h.click(row(host));
+    h.click(format!("edit-{}", host.id));
+}
+
 fn with_hosts(hosts: impl Into<Vec<Host>>) -> Contents {
     Contents {
         hosts: hosts.into(),
@@ -80,7 +86,7 @@ async fn edits_without_losing_the_saved_password(cx: &mut TestAppContext) {
     let mut web = host("web");
     web.auth = Auth::Password(Some(Secret::new("hunter2".into())));
     let mut h = Harness::unlocked(cx, with_hosts([web.clone()])).await;
-    h.click(row(&web));
+    edit(&mut h, &web);
     h.fill("host-name", "renamed");
     h.fill("host-port", "2222");
     h.click("host-save");
@@ -94,7 +100,7 @@ async fn edits_without_losing_the_saved_password(cx: &mut TestAppContext) {
 async fn deleting_asks_first(cx: &mut TestAppContext) {
     let web = host("web");
     let mut h = Harness::unlocked(cx, with_hosts([web.clone()])).await;
-    h.click(row(&web));
+    edit(&mut h, &web);
     h.click("host-delete");
     h.settle();
     h.click("cancel");
@@ -115,15 +121,15 @@ async fn leaving_an_edited_form_asks_first(cx: &mut TestAppContext) {
     let mut h = Harness::unlocked(cx, with_hosts([web.clone(), db.clone()])).await;
 
     // An untouched form can be left freely.
-    h.click(row(&web));
-    h.click(row(&db));
+    edit(&mut h, &web);
+    edit(&mut h, &db);
     assert_eq!(
         h.ui(|window, _| window.find("host-name").value().map(String::from)),
         Some("db".into())
     );
 
     h.fill("host-name", "half finished");
-    h.click(row(&web));
+    edit(&mut h, &web);
     h.settle();
     h.click("cancel");
     h.settle();
@@ -131,7 +137,7 @@ async fn leaving_an_edited_form_asks_first(cx: &mut TestAppContext) {
         h.ui(|window, _| window.find("host-name").value().map(String::from)),
         Some("half finished".into())
     );
-    h.click(row(&web));
+    edit(&mut h, &web);
     h.settle();
     h.click("ok");
     h.settle();

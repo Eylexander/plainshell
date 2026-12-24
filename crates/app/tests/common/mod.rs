@@ -6,16 +6,20 @@ use std::{
     process::Command,
     rc::Rc,
     sync::Mutex,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use gpui_kit::{
     AnyWindowHandle, App, AppContext, Bounds, ElementId, Entity, ScrollDelta, TestAppContext,
-    Window, WindowBounds, WindowOptions, point, px,
+    VisualTestContext, Window, WindowBounds, WindowOptions, point, px,
     test::{TestAppContextExt, TestWindowExt},
 };
 use termirust::{MIN_WINDOW_SIZE, device::KeyStore, session::Session};
-use termirust_vault::{Auth, Contents, DataKey, Host, HostId, Secret, Vault};
+use termirust_vault::{Auth, Contents, DataKey, Host, HostId, KnownServer, Secret, Vault};
+
+#[path = "../../../ssh/tests/support/mod.rs"]
+pub mod server;
+use server::TestServer;
 
 pub const PASSWORD: &str = "correct horse battery";
 
@@ -55,7 +59,9 @@ impl Harness {
         let store = Rc::new(MemoryStore::default());
         prepare(&path, &store);
 
-        cx.update(gpui_kit::init);
+        // Connections run on real threads, which tests forbid by default.
+        cx.executor().allow_parking();
+        cx.update(termirust::init);
         let (vault_path, key_store) = (path.clone(), store.clone());
         let (window, session) = cx
             .update(|cx| {
@@ -78,6 +84,8 @@ impl Harness {
             path,
             _dir: dir,
         };
+        // The text on a terminal is only collected while a screen reader could ask for it.
+        VisualTestContext::from_window(window, &harness.cx).simulate_accessibility_activation();
         harness.ui(|_, _| ());
         harness
     }
@@ -194,9 +202,72 @@ impl Harness {
         self.ui(|window, _| window.try_find(id).is_some())
     }
 
+    /// Waits for something that depends on a real server, in real time.
+    pub fn wait_until(&mut self, what: &str, mut done: impl FnMut(&mut Window) -> bool) {
+        let start = Instant::now();
+        loop {
+            self.cx.run_until_parked();
+            if self.ui(|window, _| done(window)) {
+                return;
+            }
+            if start.elapsed() > Duration::from_secs(10) {
+                let screens = self.screens();
+                panic!("waited too long for {what}. Terminals: {screens:#?}");
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    pub fn wait_shown(&mut self, id: &'static str) {
+        self.wait_until(id, |window| window.try_find(id).is_some());
+    }
+
+    pub fn double_click(&mut self, id: impl Into<ElementId>) {
+        self.ui(|window, cx| window.double_click(id, cx));
+    }
+
+    pub fn press(&mut self, key: &str) {
+        self.ui(|window, cx| window.press(key, cx));
+    }
+
+    pub fn type_line(&mut self, text: &str) {
+        self.ui(|window, cx| {
+            window.input(text, cx);
+            window.press("enter", cx);
+        });
+    }
+
+    /// The text of every terminal in view, from left to right.
+    pub fn screens(&mut self) -> Vec<String> {
+        self.ui(|window, _| {
+            let shown = window.find_all("terminal");
+            let texts = shown.iter().filter_map(|e| e.value());
+            texts.map(str::to_owned).collect()
+        })
+    }
+
+    /// Waits until every terminal in view is connected, and their text is as expected.
+    pub fn wait_screens(&mut self, what: &str, expected: impl Fn(&[&str]) -> bool) {
+        self.wait_until(what, |window| {
+            let shown = window.find_all("terminal");
+            let texts: Vec<_> = shown.iter().filter_map(|e| e.value()).collect();
+            // Anything else that a session can show has a button to close it.
+            window.try_find("session-close").is_none() && expected(&texts)
+        });
+    }
+
+    /// Waits for text on the only terminal in view.
+    pub fn wait_screen(&mut self, text: &str) {
+        self.wait_screens(text, |shown| matches!(shown, [one] if one.contains(text)));
+    }
+
     /// What is on disk, read after locking.
     pub async fn saved(&mut self) -> Contents {
         self.click("lock");
+        self.settle();
+        if self.exists("ok") {
+            self.click("ok");
+        }
         self.wait_for("gate-submit").await;
         let vault = Vault::open(&self.path, &Secret::new(PASSWORD.into())).unwrap();
         vault.contents().clone()
@@ -216,6 +287,24 @@ pub fn host(name: &str) -> Host {
     }
 }
 
+/// A host whose identity and password are already saved.
+pub fn known(server: &TestServer, name: &str, password: &str) -> (Host, KnownServer) {
+    let host = Host {
+        address: "127.0.0.1".into(),
+        port: server.port,
+        username: server::USER.into(),
+        auth: Auth::Password(Some(Secret::new(password.into()))),
+        ..host(name)
+    };
+    let saved = KnownServer {
+        address: host.address.clone(),
+        port: host.port,
+        algorithm: "ssh-ed25519".into(),
+        fingerprint: server.fingerprint(),
+    };
+    (host, saved)
+}
+
 /// The ID of a host in the sidebar.
 pub fn row(host: &Host) -> String {
     format!("host-{}", host.id)
@@ -232,4 +321,11 @@ pub fn private_key(passphrase: &str) -> String {
         .expect("ssh-keygen is installed");
     assert!(status.success());
     fs::read_to_string(path).unwrap()
+}
+
+/// App shortcuts, which macOS spells differently.
+pub mod shortcut {
+    const MAC: bool = cfg!(target_os = "macos");
+    pub const CLOSE: &str = if MAC { "cmd-w" } else { "ctrl-shift-w" };
+    pub const SPLIT_RIGHT: &str = if MAC { "cmd-d" } else { "ctrl-shift-e" };
 }

@@ -1,0 +1,310 @@
+//! Draws a terminal's screen.
+
+use gpui_kit::{
+    App, BorderStyle, Bounds, Element, ElementId, ElementInputHandler, Entity, FocusHandle, Font,
+    FontStyle, FontWeight, GlobalElementId, Hsla, InspectorElementId, LayoutId, Pixels, Point,
+    SharedString, StrikethroughStyle, Style, TextAlign, TextRun, UnderlineStyle, Window, fill,
+    font, outline, point, px, relative, rgb, size,
+};
+use termirust_terminal::{
+    Cursor, CursorShape, Frame, HighlightKind, Palette, Rgb, Run, Size, Terminal,
+};
+
+use super::TerminalView;
+
+const FONT: &str = if cfg!(target_os = "windows") {
+    "Consolas"
+} else if cfg!(target_os = "macos") {
+    "Menlo"
+} else {
+    "DejaVu Sans Mono"
+};
+const FONT_SIZE: Pixels = px(14.);
+const LINE_HEIGHT: f32 = 1.3;
+
+pub const PALETTE: Palette = Palette::DARK;
+
+pub fn color(c: Rgb) -> Hsla {
+    rgb(u32::from(c.r) << 16 | u32::from(c.g) << 8 | u32::from(c.b)).into()
+}
+
+/// Where the cells are in the window.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Cells {
+    pub bounds: Bounds<Pixels>,
+    pub cell: gpui_kit::Size<Pixels>,
+}
+
+impl Cells {
+    fn measure(bounds: Bounds<Pixels>, window: &Window) -> Self {
+        // Whole device pixels, so that neighbouring backgrounds meet without a seam.
+        let scale = window.scale_factor();
+        let snap = |p: Pixels| px((f32::from(p) * scale).round() / scale);
+        let text = window.text_system();
+        let id = text.resolve_font(&font(FONT));
+        let width = text
+            .advance(id, FONT_SIZE, 'm')
+            .map_or(FONT_SIZE * 0.6, |advance| advance.width);
+        let origin = point(snap(bounds.origin.x), snap(bounds.origin.y));
+        Self {
+            bounds: Bounds::new(origin, bounds.size),
+            cell: size(snap(width).max(px(1.)), snap(FONT_SIZE * LINE_HEIGHT)),
+        }
+    }
+
+    fn size(&self) -> Size {
+        Size {
+            cols: (self.bounds.size.width / self.cell.width).max(2.) as u16,
+            rows: (self.bounds.size.height / self.cell.height).max(1.) as u16,
+        }
+    }
+
+    fn at(&self, row: u16, col: u16) -> Point<Pixels> {
+        self.bounds.origin
+            + point(
+                self.cell.width * f32::from(col),
+                self.cell.height * f32::from(row),
+            )
+    }
+
+    fn area(&self, row: u16, col: u16, cells: u16) -> Bounds<Pixels> {
+        let width = self.cell.width * f32::from(cells);
+        Bounds::new(self.at(row, col), size(width, self.cell.height))
+    }
+
+    /// The cell the cursor is in, for placing input method windows.
+    pub fn cursor_area(&self, cursor: Option<Cursor>) -> Bounds<Pixels> {
+        cursor.map_or(self.bounds, |c| self.area(c.row, c.col, c.cells))
+    }
+}
+
+pub struct Grid {
+    pub view: Entity<TerminalView>,
+    pub terminal: Terminal,
+    pub focus: FocusHandle,
+    /// Whether typing goes to the server.
+    pub live: bool,
+    /// Text that an input method has not finished yet.
+    pub marked: SharedString,
+}
+
+impl Element for Grid {
+    type RequestLayoutState = ();
+    type PrepaintState = Cells;
+
+    fn id(&self) -> Option<ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (LayoutId, ()) {
+        let mut style = Style::default();
+        style.size.width = relative(1.).into();
+        style.size.height = relative(1.).into();
+        (window.request_layout(style, [], cx), ())
+    }
+
+    fn prepaint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        (): &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Cells {
+        let cells = Cells::measure(bounds, window);
+        self.view.update(cx, |view, cx| {
+            view.set_size(cells.size(), window, cx);
+        });
+        cells
+    }
+
+    fn paint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        _: Bounds<Pixels>,
+        (): &mut (),
+        cells: &mut Cells,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let frame = self.terminal.frame(&PALETTE);
+        if self.live {
+            let input =
+                ElementInputHandler::new(cells.cursor_area(frame.cursor), self.view.clone());
+            window.handle_input(&self.focus, input, cx);
+        }
+
+        for run in &frame.runs {
+            if let Some(background) = run.background {
+                let area = cells.area(run.row, run.col, run.cells);
+                window.paint_quad(fill(area, color(background)));
+            }
+        }
+        for highlight in &frame.highlights {
+            let background = match highlight.kind {
+                HighlightKind::Selected => PALETTE.selection,
+                HighlightKind::Found => PALETTE.found,
+                HighlightKind::FoundCurrent => PALETTE.found_current,
+            };
+            let area = cells.area(highlight.row, highlight.col, highlight.cells);
+            window.paint_quad(fill(area, color(background)));
+        }
+        for run in &frame.runs {
+            paint_run(run, color(run.foreground), cells, window, cx);
+        }
+        if self.live {
+            let focused = self.focus.is_focused(window);
+            self.paint_cursor(&frame, focused, cells, window, cx);
+        }
+        paint_position(&frame, cells, window);
+    }
+}
+
+impl Grid {
+    fn paint_cursor(
+        &self,
+        frame: &Frame,
+        focused: bool,
+        cells: &Cells,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let Some(cursor) = frame.cursor else {
+            return;
+        };
+        let area = cells.area(cursor.row, cursor.col, cursor.cells);
+        let ink = color(PALETTE.cursor);
+        if !focused {
+            window.paint_quad(outline(area, ink, BorderStyle::Solid));
+            return;
+        }
+        if !self.marked.is_empty() {
+            let run = Run {
+                row: cursor.row,
+                col: cursor.col,
+                cells: 1,
+                text: self.marked.to_string(),
+                foreground: PALETTE.foreground,
+                background: None,
+                style: termirust_terminal::Style {
+                    underline: true,
+                    ..Default::default()
+                },
+                single: true,
+            };
+            let line = shape(&run, color(run.foreground), cells, window);
+            let behind = Bounds::new(area.origin, size(line.width, area.size.height));
+            window.paint_quad(fill(behind, color(frame.background)));
+            paint_run(&run, color(run.foreground), cells, window, cx);
+            return;
+        }
+        match cursor.shape {
+            CursorShape::Beam => {
+                window.paint_quad(fill(
+                    Bounds::new(area.origin, size(px(2.), area.size.height)),
+                    ink,
+                ));
+            }
+            CursorShape::Underline => {
+                let top = point(area.left(), area.bottom() - px(2.));
+                window.paint_quad(fill(Bounds::new(top, size(area.size.width, px(2.))), ink));
+            }
+            CursorShape::Block => {
+                window.paint_quad(fill(area, ink));
+                if let Some(run) = under_cursor(&frame.runs, cursor) {
+                    paint_run(&run, color(frame.background), cells, window, cx);
+                }
+            }
+        }
+    }
+}
+
+/// The character in the cursor's cell, as a run of its own.
+fn under_cursor(runs: &[Run], cursor: Cursor) -> Option<Run> {
+    let run = runs
+        .iter()
+        .find(|r| r.row == cursor.row && (r.col..r.col + r.cells).contains(&cursor.col))?;
+    let text = if run.single {
+        run.text.clone()
+    } else {
+        let c = run.text.chars().nth((cursor.col - run.col).into())?;
+        c.to_string()
+    };
+    Some(Run {
+        col: cursor.col,
+        cells: cursor.cells,
+        text,
+        background: None,
+        ..run.clone()
+    })
+}
+
+fn shape(run: &Run, ink: Hsla, cells: &Cells, window: &Window) -> gpui_kit::ShapedLine {
+    let font = Font {
+        weight: if run.style.bold {
+            FontWeight::BOLD
+        } else {
+            FontWeight::NORMAL
+        },
+        style: if run.style.italic {
+            FontStyle::Italic
+        } else {
+            FontStyle::Normal
+        },
+        ..font(FONT)
+    };
+    let style = TextRun {
+        len: run.text.len(),
+        font,
+        color: ink,
+        background_color: None,
+        underline: run.style.underline.then(|| UnderlineStyle {
+            thickness: px(1.),
+            color: Some(ink),
+            wavy: false,
+        }),
+        strikethrough: run.style.strikeout.then(|| StrikethroughStyle {
+            thickness: px(1.),
+            color: Some(ink),
+        }),
+    };
+    // Every character keeps to its own cell, whatever width its font gives it.
+    let width = (!run.single).then_some(cells.cell.width);
+    window
+        .text_system()
+        .shape_line(run.text.clone().into(), FONT_SIZE, &[style], width)
+}
+
+fn paint_run(run: &Run, ink: Hsla, cells: &Cells, window: &mut Window, cx: &mut App) {
+    let line = shape(run, ink, cells, window);
+    let origin = cells.at(run.row, run.col);
+    // Fails only if the graphics device was lost, and then the next frame draws it again.
+    let _ = line.paint(origin, cells.cell.height, TextAlign::Left, None, window, cx);
+}
+
+/// Shows how far back in the history the view is, while it is not at the end.
+fn paint_position(frame: &Frame, cells: &Cells, window: &mut Window) {
+    if frame.offset == 0 {
+        return;
+    }
+    let area = cells.bounds;
+    let rows = (area.size.height / cells.cell.height).floor();
+    let total = frame.history as f32 + rows;
+    let height = (area.size.height * (rows / total)).max(px(24.));
+    let above = (frame.history - frame.offset) as f32 / frame.history as f32;
+    let top = area.top() + (area.size.height - height) * above;
+    let thumb = Bounds::new(point(area.right() - px(4.), top), size(px(4.), height));
+    window.paint_quad(fill(thumb, color(PALETTE.ansi[8])).corner_radii(px(2.)));
+}
