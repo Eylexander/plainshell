@@ -2,9 +2,9 @@
 
 A simple, polished SSH client for the desktop, written in Rust.
 
-> **Early development.** There is no release yet, but you can build it and use it as an SSH
-> terminal. Files and snippets are still to come. "TermiRust" is a working name and may change
-> before the first release.
+> **Early development.** There is no release yet, but you can build it and use it for terminals
+> and files. Snippets are still to come. "TermiRust" is a working name and may change before the
+> first release.
 
 ## What works today
 
@@ -13,6 +13,11 @@ A simple, polished SSH client for the desktop, written in Rust.
 - A check of each server's identity, which blocks the connection if it changes
 - Terminal tabs and split panes, with history, find, copy and paste, and mouse support
 - Reconnecting without losing the text on screen
+- A file browser with this computer next to the server: upload, download, rename, delete and new
+  folders, for whole folders too
+- A list of transfers with progress, cancel and retry. An unfinished file never gets the real name
+
+Deleting a file is permanent on both sides. It does not go to the recycle bin.
 
 ### Keyboard shortcuts
 
@@ -28,12 +33,18 @@ A simple, polished SSH client for the desktop, written in Rust.
 
 If a program uses the mouse, hold Shift to select text.
 
+In a list of files, on every system:
+
+| | |
+|---|---|
+| Open a folder, or copy a file to the other side | Enter |
+| Go to the folder above | Backspace |
+| Rename, delete | F2, Delete |
+| Refresh | F5 |
+
 ## Planned for version one
 
-Everything above, and:
-
-- Two-pane SFTP file browser
-- Snippets you can run on one host or several
+Everything above, and snippets you can run on one host or several.
 
 It works without an account and sends no telemetry. Windows comes first. macOS and
 Linux builds will be published once they have been tested on real machines.

@@ -111,9 +111,9 @@
 
 ### Task 7: Check the whole stage
 
-- [ ] The ignored OpenSSH test also uploads, downloads and compares. CI runs it.
-- [ ] Measure both directions against OpenSSH and note the receive window used.
-- [ ] Every check from the README passes.
-- [ ] By hand on Windows against a real Linux server: transfer a large file, cancel it, retry it, and compare checksums; a folder both ways; replace a file and keep its permissions; browse during a transfer; look at both sides at the smallest window size.
-- [ ] Search the vault and any files written for the test password and host name; neither appears.
-- [ ] README describes what works; the design notes say what was measured.
+- [x] The ignored OpenSSH test also uploads, downloads and compares. CI runs it.
+- [x] Measure both directions against OpenSSH and note the receive window used.
+- [x] Every check from the README passes.
+- [x] By hand on Windows against a real Linux server: transfer a large file, cancel it, retry it, and compare checksums; a folder both ways; replace a file and keep its permissions; browse during a transfer; look at both sides at the smallest window size.
+- [x] Search the vault and any files written for the test password and host name; neither appears.
+- [x] README describes what works; the design notes say what was measured.

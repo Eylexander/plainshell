@@ -140,5 +140,10 @@ Measured on 2026-12-24 with a throwaway window: Windows 11, 240 Hz screen, 205x4
 | **256 KB** | **234** | **10.1 ms** | **26 ms** |
 | 128 KB | 227 | 11.1 ms | 10 ms |
 
-- **The window size is set per connection.** File transfers want a large one, so SFTP should use its own connection, or this needs measuring again in stage 4.
+- **The window size is set per connection.** File transfers want a large one, so a files tab has its own connection with a 4 MB window (stage 4).
+
+Files, measured on 2026-12-24 in stage 4: release build on Windows 11, OpenSSH in a Docker container on the same computer, one 1 GB file, three runs each way.
+
+- **Upload:** 260 to 263 MB/s. **Download:** 101 to 290 MB/s. Windows' own `sftp` reached 84 to 182 and 110 to 201 MB/s in two runs. The spread is large, so this only shows that the app is not the slow part.
+- **Not measured:** a connection with long delays. There, a 4 MB window allows at most about 40 MB/s per download at a delay of 100 ms (window divided by delay).
 - **AltGr:** key events with `prefer_character_input` must be left unhandled so they arrive as text.

@@ -82,7 +82,8 @@ impl State {
 struct Running {
     id: usize,
     _copying: Task<()>,
-    _measuring: Task<()>,
+    /// `None` while a cancelled copy cleans up.
+    _measuring: Option<Task<()>>,
 }
 
 pub(crate) struct Queue {
@@ -121,6 +122,11 @@ impl Queue {
     pub fn unfinished(&self) -> usize {
         let unfinished = self.jobs.iter().filter(|job| job.state.is_unfinished());
         unfinished.count()
+    }
+
+    pub fn unfinished_in(&self, way: Direction) -> usize {
+        let jobs = self.jobs.iter().filter(|job| job.state.is_unfinished());
+        jobs.filter(|job| direction(&job.copy) == way).count()
     }
 
     pub fn is_empty(&self) -> bool {
@@ -216,7 +222,7 @@ impl Queue {
         self.running = Some(Running {
             id,
             _copying: copying,
-            _measuring: measuring,
+            _measuring: Some(measuring),
         });
     }
 
@@ -271,10 +277,31 @@ impl Queue {
         let direction = direction(&job.copy);
         if self.running.as_ref().is_some_and(|it| it.id == id) {
             self.running = None;
-            // Part of a folder can have arrived.
-            cx.emit(QueueEvent::Arrived(direction));
+            if let Some(files) = &self.files {
+                self.running = Some(Self::clean_up(id, direction, files, cx));
+            }
         }
         self.run_next(cx);
+    }
+
+    /// Waits until a cancelled copy has removed its unfinished file. The next one starts after
+    /// that.
+    fn clean_up(id: usize, direction: Direction, files: &Files, cx: &Context<Self>) -> Running {
+        let idle = files.idle();
+        let cleaning = cx.spawn(async move |this, cx| {
+            idle.await;
+            let _ = this.update(cx, |this, cx| {
+                this.running = None;
+                // Part of a folder can have arrived.
+                cx.emit(QueueEvent::Arrived(direction));
+                this.run_next(cx);
+            });
+        });
+        Running {
+            id,
+            _copying: cleaning,
+            _measuring: None,
+        }
     }
 
     fn retry(&mut self, id: usize, replace: bool, cx: &mut Context<Self>) {
@@ -382,7 +409,7 @@ impl Queue {
         match &job.state {
             State::Waiting | State::Running { .. } => buttons.push(
                 button("cancel-copy", "Cancel")
-                    .icon(IconName::X)
+                    .icon(IconName::Close)
                     .tooltip("Cancel")
                     .on_click(cx.listener(move |this, _, _, cx| this.cancel(id, cx))),
             ),

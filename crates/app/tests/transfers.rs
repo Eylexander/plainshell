@@ -1,6 +1,6 @@
 mod common;
 
-use std::fs;
+use std::{fs, thread, time::Duration};
 
 use common::{
     Harness, Side, known,
@@ -161,6 +161,53 @@ async fn cancelling_leaves_nothing_and_goes_on(cx: &mut TestAppContext) {
     click_transfer(&mut h, 0, "retry-copy");
     wait_transfers(&mut h, &["a.bin: Done", "b.bin: Cancelled", "c.bin: Done"]);
     assert_eq!(fs::read(home.join("a.bin")).unwrap().len(), 1_000_000);
+}
+
+#[gpui_kit::test]
+async fn a_cancelled_upload_is_not_shown_as_a_hidden_file(cx: &mut TestAppContext) {
+    let server = TestServer::password("hunter2");
+    let (mut h, _) = opened(cx, &server).await;
+    mine(&mut h, &[("a.bin", &[7; 1_000_000])]);
+    server.disk().hold_after(500_000);
+    h.click_row(Local, "a.bin", 2);
+    wait_running(&mut h, &server);
+    let before = h.summary(Remote);
+    click_transfer(&mut h, 0, "cancel-copy");
+    // Long enough for a list that is asked for too early.
+    for _ in 0..20 {
+        h.settle();
+        thread::sleep(Duration::from_millis(10));
+    }
+    server.disk().release();
+    wait_until("cleaning up", || server.disk().paths().is_empty());
+    for _ in 0..20 {
+        h.settle();
+        thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(h.summary(Remote), before);
+}
+
+#[gpui_kit::test]
+async fn both_sides_show_what_arrived_in_quick_succession(cx: &mut TestAppContext) {
+    let server = TestServer::password("hunter2");
+    server.disk().file("a.bin", vec![7; 1_000_000]);
+    server.disk().file("b.txt", vec![7; 20_000_000]);
+    server.disk().hold_after(500_000);
+    let (mut h, _) = opened(cx, &server).await;
+    mine(&mut h, &[("c.txt", b"c")]);
+    h.click_row(Remote, "a.bin", 1);
+    h.press("ctrl-a");
+    h.click_in(Remote, "send");
+    wait_running(&mut h, &server);
+    h.click_row(Local, "c.txt", 2);
+    server.disk().release();
+    wait_transfers(&mut h, &["a.bin: Done", "b.txt: Done", "c.txt: Done"]);
+    for side in [Remote, Local] {
+        h.wait_until("all three files on both sides", |window| {
+            Harness::rows(window, side).len() == 3
+        });
+        assert_eq!(h.short_names(side), ["a.bin", "b.txt", "c.txt"]);
+    }
 }
 
 #[gpui_kit::test]

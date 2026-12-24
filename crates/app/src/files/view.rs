@@ -42,6 +42,8 @@ pub struct FilesView {
     queue: Entity<Queue>,
     /// When each side was last shown again because something arrived.
     updated: [Option<Instant>; 2],
+    /// Whether something arrived on each side that is not shown yet.
+    late: [bool; 2],
     /// Whether the keyboard was on the server's side last.
     on_remote: bool,
     _events: [Subscription; 7],
@@ -103,8 +105,12 @@ impl FilesView {
                 this.download(entries, window, cx);
             }),
             cx.subscribe_in(&queue, window, |this, _, event, window, cx| match event {
-                QueueEvent::Arrived(direction) => this.arrived(*direction, window, cx),
+                QueueEvent::Arrived(direction) => {
+                    this.late[*direction as usize] = true;
+                    this.show_arrived(window, cx);
+                }
                 QueueEvent::Changed => {
+                    this.show_arrived(window, cx);
                     cx.emit(SessionEvent::Changed);
                     cx.notify();
                 }
@@ -125,6 +131,7 @@ impl FilesView {
             remote,
             queue,
             updated: [None; 2],
+            late: [false; 2],
             on_remote: true,
             _events,
         }
@@ -304,17 +311,22 @@ impl FilesView {
     }
 
     /// Shows what is new, but not for each of many small files.
-    fn arrived(&mut self, direction: Direction, window: &mut Window, cx: &mut Context<Self>) {
+    /// Shows what arrived. Many small files in a row do not each need that at once.
+    fn show_arrived(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         const OFTEN: Duration = Duration::from_secs(1);
-        let updated = &mut self.updated[direction as usize];
-        let recently = updated.is_some_and(|at| at.elapsed() < OFTEN);
-        if recently && self.queue.read(cx).unfinished() > 0 {
-            return;
-        }
-        *updated = Some(Instant::now());
-        match direction {
-            Direction::Up => self.remote.update(cx, |pane, cx| pane.update(window, cx)),
-            Direction::Down => self.local.update(cx, |pane, cx| pane.update(window, cx)),
+        for direction in [Direction::Up, Direction::Down] {
+            let side = direction as usize;
+            let recently = self.updated[side].is_some_and(|at| at.elapsed() < OFTEN);
+            let more = self.queue.read(cx).unfinished_in(direction) > 0;
+            if !self.late[side] || (recently && more) {
+                continue;
+            }
+            self.late[side] = false;
+            self.updated[side] = Some(Instant::now());
+            match direction {
+                Direction::Up => self.remote.update(cx, |pane, cx| pane.update(window, cx)),
+                Direction::Down => self.local.update(cx, |pane, cx| pane.update(window, cx)),
+            }
         }
     }
 
@@ -379,7 +391,7 @@ impl Panel for FilesView {
                     Button::new("close-busy")
                         .ghost()
                         .xsmall()
-                        .icon(IconName::X)
+                        .icon(IconName::Close)
                         .accessibility_label("Close")
                         .tab_stop(false)
                         .on_click(cx.listener(|_, _, _, cx| {
