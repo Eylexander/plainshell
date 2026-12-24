@@ -2,8 +2,9 @@
 
 A simple, polished SSH client for the desktop, written in Rust.
 
-> **Early development.** There is no usable release yet. Today the app opens an
-> empty window. "TermiRust" is a working name and may change before the first release.
+> **Early development.** There is no usable release yet. Today you can
+> save hosts and import private keys in an encrypted vault, but not connect to a server.
+> "TermiRust" is a working name and may change before the first release.
 
 ## Planned for version one
 

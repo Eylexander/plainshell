@@ -245,10 +245,9 @@ impl KeysPage {
                             .flex_1()
                             .min_w_0()
                             .child(div().truncate().font_medium().child(key.name.clone()))
-                            .child(div().truncate().child(ui::hint(
-                                format!("{}  {}", key.algorithm, key.fingerprint),
-                                cx,
-                            ))),
+                            .child(ui::hint(key.algorithm.clone(), cx))
+                            // Never shortened, because people compare all of it.
+                            .child(ui::hint(key.fingerprint.clone(), cx)),
                     )
                     .child(
                         Button::new(SharedString::from(format!("key-delete-{id}")))
