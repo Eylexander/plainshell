@@ -1,0 +1,105 @@
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+use crate::Secret;
+
+macro_rules! id {
+    ($name:ident) => {
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+        #[serde(transparent)]
+        pub struct $name(Uuid);
+
+        impl $name {
+            #[allow(clippy::new_without_default)] // Each call gives a different value.
+            pub fn new() -> Self {
+                Self(Uuid::new_v4())
+            }
+        }
+    };
+}
+
+id!(HostId);
+id!(KeyId);
+
+/// How to sign in to a host.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Auth {
+    /// `None` means ask when connecting.
+    Password(Option<Secret>),
+    Key(KeyId),
+    /// The server asks its own questions, such as a one-time code.
+    Interactive,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Host {
+    pub id: HostId,
+    pub name: String,
+    pub address: String,
+    pub port: u16,
+    pub username: String,
+    pub auth: Auth,
+    #[serde(default)]
+    pub group: Option<String>,
+    #[serde(default)]
+    pub tags: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StoredKey {
+    pub id: KeyId,
+    pub name: String,
+    pub algorithm: String,
+    pub fingerprint: String,
+    pub private: Secret,
+    #[serde(default)]
+    pub passphrase: Option<Secret>,
+}
+
+/// The names of the hosts that still sign in with a key.
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("This key is still used by: {}", .0.join(", "))]
+pub struct KeyInUse(pub Vec<String>);
+
+/// Everything the vault stores.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Contents {
+    pub hosts: Vec<Host>,
+    pub keys: Vec<StoredKey>,
+}
+
+impl Contents {
+    pub fn upsert_host(&mut self, host: Host) {
+        match self.hosts.iter_mut().find(|h| h.id == host.id) {
+            Some(existing) => *existing = host,
+            None => self.hosts.push(host),
+        }
+    }
+
+    pub fn remove_host(&mut self, id: HostId) {
+        self.hosts.retain(|h| h.id != id);
+    }
+
+    pub fn upsert_key(&mut self, key: StoredKey) {
+        match self.keys.iter_mut().find(|k| k.id == key.id) {
+            Some(existing) => *existing = key,
+            None => self.keys.push(key),
+        }
+    }
+
+    pub fn remove_key(&mut self, id: KeyId) -> Result<(), KeyInUse> {
+        let users: Vec<_> = self
+            .hosts
+            .iter()
+            .filter(|h| h.auth == Auth::Key(id))
+            .map(|h| h.name.clone())
+            .collect();
+        if !users.is_empty() {
+            return Err(KeyInUse(users));
+        }
+        self.keys.retain(|k| k.id != id);
+        Ok(())
+    }
+}
