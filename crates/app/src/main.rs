@@ -1,13 +1,25 @@
 // Release builds should not open a console window next to the app.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+use std::rc::Rc;
+
 use gpui_kit::{
     AppContext, Bounds, TitlebarOptions, WindowBounds, WindowOptions, application, assets, px, size,
 };
-use termirust::{MIN_WINDOW_SIZE, workspace::Workspace};
+use termirust::{
+    MIN_WINDOW_SIZE,
+    device::{SystemStore, vault_path},
+    session::Session,
+};
 
 fn main() {
-    application().with_assets(assets::Assets).run(|cx| {
+    let Some(path) = vault_path() else {
+        eprintln!(
+            "TermiRust could not find your data folder. Set TERMIRUST_DATA_DIR to choose one."
+        );
+        std::process::exit(1);
+    };
+    application().with_assets(assets::Assets).run(move |cx| {
         gpui_kit::init(cx);
 
         let bounds = Bounds::centered(None, size(px(1200.), px(760.)), cx);
@@ -20,7 +32,12 @@ fn main() {
             }),
             ..Default::default()
         };
-        let window = gpui_kit::open_window(options, cx, |_, cx| cx.new(|_| Workspace::new()));
+        let window = gpui_kit::open_window(options, cx, move |window, cx| {
+            let store = Rc::new(SystemStore {
+                vault: path.clone(),
+            });
+            cx.new(|cx| Session::new(path, store, window, cx))
+        });
 
         cx.spawn(async move |_| {
             // Without a window there is nothing to interact with, so never keep running.
