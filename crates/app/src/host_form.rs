@@ -7,7 +7,7 @@ use gpui_kit::{
         IndexPath, StyledExt,
         button::{Button, ButtonVariants},
         input::{Input, InputEvent, InputState},
-        radio::Radio,
+        radio::{Radio, RadioGroup},
         searchable_list::SearchableListItem,
         select::{Select, SelectState},
     },
@@ -31,6 +31,12 @@ enum Method {
     Key,
     Interactive,
 }
+
+const METHODS: [(Method, &str, &str); 3] = [
+    (Method::Password, "auth-password", "Password"),
+    (Method::Key, "auth-key", "Private key"),
+    (Method::Interactive, "auth-interactive", "Server prompts"),
+];
 
 #[derive(Clone)]
 struct KeyChoice {
@@ -320,16 +326,14 @@ impl Render for HostForm {
             ui::field(id, label, control, problem, cx)
         };
         let row = || div().flex().items_start().gap_4().w_full();
-        let radio = |id: &'static str, label: &'static str, method| {
-            Radio::new(id)
-                .label(label)
-                .checked(self.method == method)
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.method = method;
-                    this.problems.key = None;
-                    cx.notify();
-                }))
-        };
+        let methods = RadioGroup::horizontal("host-auth")
+            .children(METHODS.map(|(_, id, label)| Radio::new(id).label(label)))
+            .selected_index(METHODS.iter().position(|(it, ..)| *it == self.method))
+            .on_change(cx.listener(|this, at: &usize, _, cx| {
+                this.method = METHODS[*at].0;
+                this.problems.key = None;
+                cx.notify();
+            }));
         let problems = &self.problems;
 
         let form = div()
@@ -360,20 +364,7 @@ impl Render for HostForm {
                 &self.username,
                 problems.username.as_ref(),
             ))
-            .child(ui::field(
-                "host-auth",
-                "Sign in with",
-                row()
-                    .child(radio("auth-password", "Password", Method::Password))
-                    .child(radio("auth-key", "Private key", Method::Key))
-                    .child(radio(
-                        "auth-interactive",
-                        "Server prompts",
-                        Method::Interactive,
-                    )),
-                None,
-                cx,
-            ))
+            .child(ui::field("host-auth", "Sign in with", methods, None, cx))
             .child(self.method_fields(cx))
             .child(input("host-name", "Name", &self.name, None))
             .child(

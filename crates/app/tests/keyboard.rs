@@ -181,8 +181,7 @@ fn check(h: &mut Harness, page: &str) {
         Role::MultilineTextInput,
         Role::PasswordInput,
     ];
-    // Tab goes to the chosen one of a group, and the arrows to the others. The buttons of the
-    // window belong to the system. Those in the bar of tabs belong to the toolkit, which leaves
+    // The buttons of the window belong to the system. Those in the bar of tabs belong to the toolkit, which leaves
     // them to the mouse: shortcuts and the command palette do the same.
     let skipped = |path: &str| {
         let names = ["minimize", "maximize", "restore", "close", "tab-bar"];
@@ -201,10 +200,11 @@ fn check(h: &mut Harness, page: &str) {
                 continue;
             }
             match element.label().filter(|label| !label.is_empty()) {
-                Some(label) if role != Role::RadioButton => {
+                // Tab goes to the chosen one of a group, and the arrows to the others.
+                Some(_) if role == Role::RadioButton => {}
+                Some(label) => {
                     expected.insert(path, label.to_owned());
                 }
-                Some(_) => {}
                 None => nameless.push(path),
             }
         }
@@ -244,7 +244,13 @@ async fn every_control_has_a_name_and_can_be_reached(cx: &mut TestAppContext) {
     check(&mut h, "start");
     h.click("new-host");
     check(&mut h, "new host");
+    tab_to(&mut h, "auth-password");
+    h.press("right");
+    assert_eq!(focused(&mut h).as_deref(), Some("Private key"));
+    assert!(!h.exists("host-password"), "it asks for a key now");
     h.click("keys");
+    // The form has changes, so leaving it asks first.
+    h.click("ok");
     h.ui(|window, cx| window.click("key-private", cx));
     h.ui(|window, cx| window.input(&private_key(""), cx));
     h.click("key-import");
@@ -260,6 +266,9 @@ async fn every_control_has_a_name_and_can_be_reached(cx: &mut TestAppContext) {
     check(&mut h, "choose hosts");
     h.click("settings");
     check(&mut h, "settings");
+    tab_to(&mut h, "theme-system");
+    h.press("right");
+    assert_eq!(focused(&mut h).as_deref(), Some("Light"));
     h.click("lock");
     h.settle();
     check(&mut h, "locked");
