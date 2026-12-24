@@ -1,7 +1,7 @@
 //! The list of hosts, next to whatever is open.
 
 use gpui_kit::{
-    AnyElement, ClickEvent, Context, IntoElement, Role, SharedString, TestSupportExt,
+    AnyElement, App, ClickEvent, Context, IntoElement, Role, SharedString, TestSupportExt, Window,
     assets::IconName,
     component::{
         ActiveTheme, Icon, Sizable, StyledExt,
@@ -12,16 +12,22 @@ use gpui_kit::{
     },
     div,
     prelude::*,
-    px,
+    px, transparent_black,
 };
 use termirust_vault::{Host, HostId, by_group, search};
 
 use crate::{
+    actions::{ConnectHost, FirstHost, HOSTS, LastHost, NextHost, PreviousHost, SEARCH, ToHosts},
     ui,
     workspace::{Destination, Page, Workspace},
 };
 
 const SIDEBAR_WIDTH: f32 = 240.;
+
+enum Row<'a> {
+    Group(&'a str),
+    Host(&'a Host),
+}
 
 impl Workspace {
     fn host_row(&self, host: &Host, cx: &Context<Self>) -> AnyElement {
@@ -31,7 +37,40 @@ impl Workspace {
         let row_id = SharedString::from(format!("host-{id}"));
         div()
             .id(row_id.clone())
+            .role(Role::ListItem)
             .test_support()
+            .aria_label(host.name.clone())
+            .aria_selected(selected)
+            .rounded(cx.theme().radius)
+            .border_1()
+            .border_color(transparent_black())
+            // Only one of them, so that Tab stops here once and the arrows do the rest.
+            .when(self.host_with_focus(cx) == Some(id), |row| {
+                let ring = cx.theme().ring;
+                row.key_context(HOSTS)
+                    .track_focus(&self.host_focus)
+                    .focus_visible(|row| row.border_color(ring))
+                    .on_action(cx.listener(|this, _: &NextHost, window, cx| {
+                        this.step_host(|at, _| Some(at + 1), window, cx);
+                    }))
+                    .on_action(cx.listener(|this, _: &PreviousHost, window, cx| {
+                        this.step_host(|at, _| at.checked_sub(1), window, cx);
+                    }))
+                    .on_action(cx.listener(|this, _: &FirstHost, window, cx| {
+                        this.step_host(|_, _| Some(0), window, cx);
+                    }))
+                    .on_action(cx.listener(|this, _: &LastHost, window, cx| {
+                        this.step_host(|_, last| Some(last), window, cx);
+                    }))
+                    .on_action(cx.listener(move |this, _: &ConnectHost, window, cx| {
+                        if this.host_focus.is_focused(window) {
+                            this.leave_for(Destination::Connect(id), window, cx);
+                        } else {
+                            // One of the buttons has the keyboard.
+                            cx.propagate();
+                        }
+                    }))
+            })
             .on_hover(cx.listener(move |this, hovered, _, cx| {
                 if *hovered {
                     this.hovered = Some(id);
@@ -49,6 +88,7 @@ impl Workspace {
                             this.leave_for(Destination::Connect(id), window, cx);
                         } else {
                             this.selected = Some(id);
+                            this.host_focus.focus(window, cx);
                             cx.notify();
                         }
                     }))
@@ -112,6 +152,8 @@ impl Workspace {
                 .tooltip(label)
                 .accessibility_label(label)
                 .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
+                    // The row would take the keyboard from what this opens.
+                    cx.stop_propagation();
                     if event.click_count() == 1 {
                         this.leave_for(to, window, cx);
                     }
@@ -125,48 +167,122 @@ impl Workspace {
         ]
     }
 
-    /// The host at the top of the list while searching.
-    pub(crate) fn first_match(&self, cx: &Context<Self>) -> Option<HostId> {
+    /// The hosts in the list, in order.
+    fn listed(&self, cx: &App) -> Vec<HostId> {
         let found = search(&self.vault.contents().hosts, &self.search.read(cx).value());
-        let (_, hosts) = by_group(found).into_iter().next()?;
-        Some(hosts.first()?.id)
+        let groups = by_group(found).into_iter();
+        groups
+            .flat_map(|(_, hosts)| hosts)
+            .map(|host| host.id)
+            .collect()
+    }
+
+    /// The chosen host, or the first one while that is not in the list.
+    fn host_with_focus(&self, cx: &App) -> Option<HostId> {
+        let listed = self.listed(cx);
+        let chosen = self.selected.filter(|id| listed.contains(id));
+        chosen.or(listed.first().copied())
+    }
+
+    /// Chooses another host, given the place of this one and of the last. `None` goes up to the
+    /// search field.
+    fn step_host(
+        &mut self,
+        to: impl Fn(usize, usize) -> Option<usize>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let listed = self.listed(cx);
+        let now = self.host_with_focus(cx);
+        let Some(at) = listed.iter().position(|id| Some(*id) == now) else {
+            return;
+        };
+        let last = listed.len() - 1;
+        match to(at, last) {
+            Some(to) => self.choose_host(listed[to.min(last)], window, cx),
+            None => self
+                .search
+                .update(cx, |search, cx| search.focus(window, cx)),
+        }
+    }
+
+    /// Gives a host in the list the keyboard.
+    fn choose_host(&mut self, id: HostId, window: &mut Window, cx: &mut Context<Self>) {
+        self.selected = Some(id);
+        self.host_focus.focus(window, cx);
+        let at = self.host_rows(cx).iter().position(|row| match row {
+            Row::Host(host) => host.id == id,
+            Row::Group(_) => false,
+        });
+        if let Some(at) = at {
+            self.host_scroll.scroll_to_item(at);
+        }
+        cx.notify();
+    }
+
+    /// The host at the top of the list while searching.
+    pub(crate) fn first_match(&self, cx: &App) -> Option<HostId> {
+        self.listed(cx).first().copied()
+    }
+
+    fn host_rows(&self, cx: &App) -> Vec<Row<'_>> {
+        let hosts = &self.vault.contents().hosts;
+        let groups = by_group(search(hosts, &self.search.read(cx).value()));
+        let only_ungrouped = groups.iter().all(|(group, _)| group.is_none());
+        let mut rows = vec![];
+        for (group, hosts) in groups {
+            if !only_ungrouped {
+                rows.push(Row::Group(group.unwrap_or("Other")));
+            }
+            rows.extend(hosts.into_iter().map(Row::Host));
+        }
+        rows
     }
 
     fn host_list(&self, cx: &Context<Self>) -> AnyElement {
-        let hosts = &self.vault.contents().hosts;
-        let found = search(hosts, &self.search.read(cx).value());
-        if found.is_empty() && !hosts.is_empty() {
+        let rows = self.host_rows(cx);
+        if rows.is_empty() && !self.vault.contents().hosts.is_empty() {
             return div()
                 .id("no-matches")
                 .role(Role::Status)
                 .test_support()
                 .aria_label("No matching hosts")
-                .p_2()
+                .px_4()
+                .py_2()
                 .child(ui::hint("No matching hosts", cx))
                 .into_any_element();
         }
-        let groups = by_group(found);
-        let only_ungrouped = groups.iter().all(|(group, _)| group.is_none());
+        // Each row is a child of its own, so that the list can scroll to it.
+        let rows = rows.into_iter().enumerate().map(|(i, row)| match row {
+            Row::Host(host) => self.host_row(host, cx),
+            Row::Group(name) => div()
+                .flex_none()
+                .px_2()
+                .pb_1()
+                .when(i > 0, |heading| heading.pt_3())
+                .text_xs()
+                .font_semibold()
+                .text_color(cx.theme().muted_foreground)
+                .child(SharedString::from(name.to_owned()))
+                .into_any_element(),
+        });
         div()
-            .v_flex()
-            .gap_3()
-            .children(groups.into_iter().map(|(group, hosts)| {
-                let heading = group.map_or("Other".into(), |g| SharedString::from(g.to_owned()));
+            .relative()
+            .size_full()
+            .child(
                 div()
+                    .id("hosts")
+                    .role(Role::List)
+                    .test_support()
+                    .aria_label("Hosts")
                     .v_flex()
-                    .when(!only_ungrouped, |section| {
-                        section.child(
-                            div()
-                                .px_2()
-                                .pb_1()
-                                .text_xs()
-                                .font_semibold()
-                                .text_color(cx.theme().muted_foreground)
-                                .child(heading),
-                        )
-                    })
-                    .children(hosts.into_iter().map(|host| self.host_row(host, cx)))
-            }))
+                    .size_full()
+                    .px_2()
+                    .overflow_y_scroll()
+                    .track_scroll(&self.host_scroll)
+                    .children(rows),
+            )
+            .vertical_scrollbar(&self.host_scroll)
             .into_any_element()
     }
 
@@ -200,12 +316,21 @@ impl Workspace {
                     .gap_2()
                     .p_3()
                     .child(
-                        Input::new(&self.search)
-                            .id("search")
-                            .aria_label("Search hosts")
-                            .small()
-                            .cleanable(true)
-                            .prefix(Icon::new(IconName::Search).small()),
+                        div()
+                            .key_context(SEARCH)
+                            .on_action(cx.listener(|this, _: &ToHosts, window, cx| {
+                                if let Some(first) = this.first_match(cx) {
+                                    this.choose_host(first, window, cx);
+                                }
+                            }))
+                            .child(
+                                Input::new(&self.search)
+                                    .id("search")
+                                    .aria_label("Search hosts")
+                                    .small()
+                                    .cleanable(true)
+                                    .prefix(Icon::new(IconName::Search).small()),
+                            ),
                     )
                     .child(
                         Button::new("new-host")
@@ -218,15 +343,7 @@ impl Workspace {
                             })),
                     ),
             )
-            .child(
-                div().flex_1().min_h_0().child(
-                    div()
-                        .size_full()
-                        .px_2()
-                        .child(self.host_list(cx))
-                        .overflow_y_scrollbar(),
-                ),
-            )
+            .child(div().flex_1().min_h_0().child(self.host_list(cx)))
             .child(
                 div()
                     .v_flex()

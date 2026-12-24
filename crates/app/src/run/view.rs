@@ -23,7 +23,7 @@ use gpui_kit::{
     },
     div, point,
     prelude::*,
-    px,
+    px, transparent_black,
 };
 use termirust_ssh::{Command, Error, Exit, Output, Target, run_command};
 use termirust_terminal::PlainText;
@@ -55,7 +55,9 @@ pub struct RunView {
     output: Entity<TextareaState>,
     wake: Sender<()>,
     whole: FocusHandle,
-    _focused: Subscription,
+    /// The host that is shown, in the list.
+    row: FocusHandle,
+    _focused: [Subscription; 2],
 }
 
 /// The command on one host.
@@ -183,9 +185,12 @@ impl RunView {
         })
         .detach();
         let whole = cx.focus_handle();
-        let _focused = cx.on_focus_in(&whole, window, |this, _, cx| {
-            this.emit(SessionEvent::Focused, cx);
-        });
+        let _focused = [
+            cx.on_focus_in(&whole, window, |this, _, cx| {
+                this.emit(SessionEvent::Focused, cx);
+            }),
+            cx.on_focus(&whole, window, |this, window, cx| this.focus(window, cx)),
+        ];
         let mut view = Self {
             snippet,
             jobs: vec![],
@@ -193,6 +198,7 @@ impl RunView {
             output: cx.new(|cx| TextareaState::new(window, cx)),
             wake,
             whole,
+            row: cx.focus_handle().tab_stop(true),
             _focused,
         };
         for (host, name, target) in hosts {
@@ -200,6 +206,12 @@ impl RunView {
             view.jobs.push(job);
         }
         view
+    }
+
+    /// Gives the keyboard to the question of the host that is shown, if there is one.
+    pub fn focus(&self, window: &mut Window, cx: &mut App) {
+        let field = self.job().connection.read(cx).field(cx);
+        field.as_ref().unwrap_or(&self.whole).focus(window, cx);
     }
 
     fn start(
@@ -402,7 +414,7 @@ impl RunView {
     }
 
     fn key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.whole.is_focused(window) {
+        if !self.whole.is_focused(window) && !self.row.is_focused(window) {
             return;
         }
         let to = match event.keystroke.key.as_str() {
@@ -494,6 +506,10 @@ impl RunView {
             .test_support()
             .aria_label(SharedString::from(format!("{name}, {status}")))
             .aria_selected(shown)
+            .when(shown, |row| row.track_focus(&self.row))
+            .border_1()
+            .border_color(transparent_black())
+            .focus_visible(|row| row.border_color(cx.theme().ring))
             .v_flex()
             .px_2()
             .py_1()
@@ -502,7 +518,7 @@ impl RunView {
             .when(!shown, |row| row.hover(|row| row.bg(cx.theme().muted)))
             .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                 this.show(at, window, cx);
-                this.focus_handle(cx).focus(window, cx);
+                this.focus(window, cx);
             }))
             .child(
                 div()
@@ -644,9 +660,9 @@ fn to_end(output: &mut TextareaState, cx: &mut Context<TextareaState>) {
 }
 
 impl Focusable for RunView {
-    fn focus_handle(&self, cx: &App) -> FocusHandle {
-        let field = self.job().connection.read(cx).field(cx);
-        field.unwrap_or_else(|| self.whole.clone())
+    /// Never a field: see the files.
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.whole.clone()
     }
 }
 

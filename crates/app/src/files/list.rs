@@ -18,11 +18,11 @@ use gpui_kit::{
     },
     div,
     prelude::*,
-    px,
+    px, transparent_black,
 };
 use termirust_ssh::files::{Entry, Kind};
 
-use crate::ui;
+use crate::{actions::COLUMN, ui};
 
 const SIZE_WIDTH: Pixels = px(84.);
 const MODIFIED_WIDTH: Pixels = px(140.);
@@ -73,6 +73,8 @@ pub(crate) struct List<P> {
     keys: RandomState,
     /// What the menu's commands are sent to.
     focus: Option<FocusHandle>,
+    /// The heads of the columns, for the keyboard.
+    heads: Vec<FocusHandle>,
     menu: Box<Menu<P>>,
     /// The selected rows, when there are several.
     several: HashSet<SelectionKey>,
@@ -92,14 +94,17 @@ impl<P: Clone + Eq + Hash + 'static> List<P> {
             width: px(0.),
             keys: RandomState::new(),
             focus: None,
+            heads: vec![],
             menu: Box::new(menu),
             several: HashSet::new(),
             empty: "".into(),
         }
     }
 
-    pub fn set_focus(&mut self, focus: FocusHandle) {
+    pub fn set_focus(&mut self, focus: FocusHandle, cx: &App) {
         self.focus = Some(focus);
+        let heads = By::ALL.iter().map(|_| cx.focus_handle().tab_stop(true));
+        self.heads = heads.collect();
     }
 
     /// Told whenever the selection changes, because a menu cannot ask the table itself.
@@ -260,7 +265,12 @@ impl<P: Clone + Eq + Hash + 'static> TableDelegate for List<P> {
         div()
             .id(("sort", ix))
             .role(Role::Button)
+            .border_1()
+            .border_color(transparent_black())
+            .focus_visible(|head| head.border_color(cx.theme().ring))
             .test_support()
+            .key_context(COLUMN)
+            .when_some(self.heads.get(ix), |head, focus| head.track_focus(focus))
             .aria_label(label)
             .flex()
             .items_center()

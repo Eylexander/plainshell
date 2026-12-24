@@ -29,6 +29,12 @@ actions!(
         Palette,
         Snippets,
         CloseWindow,
+        ToHosts,
+        NextHost,
+        PreviousHost,
+        FirstHost,
+        LastHost,
+        ConnectHost,
         LargerText,
         SmallerText,
         NormalText
@@ -50,6 +56,12 @@ pub const FIND: &str = "Find";
 /// One side of a files tab.
 pub const FILES: &str = "Files";
 
+/// The field above the list of hosts, and the list.
+pub const SEARCH: &str = "Search";
+pub const HOSTS: &str = "Hosts";
+/// The head of a column in a list of files.
+pub const COLUMN: &str = "Column";
+
 const fn pick(mac: &'static str, other: &'static str) -> &'static str {
     if cfg!(target_os = "macos") {
         mac
@@ -64,6 +76,7 @@ pub fn init(cx: &mut App) {
     let live = Some("Live");
     // Not in the field with the path, where these edit text.
     let entries = Some("Files > DataTable");
+    let hosts = Some(HOSTS);
     cx.bind_keys([
         KeyBinding::new(
             pick("cmd-shift-p", "ctrl-shift-p"),
@@ -88,10 +101,18 @@ pub fn init(cx: &mut App) {
         KeyBinding::new("shift-pageup", PageUp, terminal),
         KeyBinding::new("shift-pagedown", PageDown, terminal),
         KeyBinding::new("enter", OpenEntry, entries),
+        // Here it sorts.
+        KeyBinding::new("enter", NoAction, Some(COLUMN)),
         KeyBinding::new("backspace", FolderUp, entries),
         KeyBinding::new("f2", Rename, entries),
         KeyBinding::new("delete", Delete, entries),
         KeyBinding::new("f5", Refresh, Some(FILES)),
+        KeyBinding::new("down", ToHosts, Some("Search > Input")),
+        KeyBinding::new("down", NextHost, hosts),
+        KeyBinding::new("up", PreviousHost, hosts),
+        KeyBinding::new("home", FirstHost, hosts),
+        KeyBinding::new("end", LastHost, hosts),
+        KeyBinding::new("enter", ConnectHost, hosts),
         // The window uses these to move focus and copy text. Here they belong to the server.
         KeyBinding::new("tab", NoAction, live),
         KeyBinding::new("shift-tab", NoAction, live),

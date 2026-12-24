@@ -53,8 +53,8 @@
 - `settings::{Settings, ThemeChoice::{System, Light, Dark}}`, `Settings { theme, text_size: f32, window: Option<(f32, f32)> }`
 - `Settings::load(folder: &Path, cx: &mut App)`, `Settings::get(cx: &App) -> &Settings`, `Settings::change(cx: &mut App, impl FnOnce(&mut Settings)) -> Result<(), String>`
 
-- [ ] Failing unit tests: a missing, damaged or partly unknown file gives the usual values; `text_size` outside 8–32 is limited; what was saved is loaded again; a folder that cannot be written gives an error and keeps the change for this run
-- [ ] Implement; the window opens with the size it last had, at least `MIN_WINDOW_SIZE`; tests pass; commit
+- [x] Failing unit tests: a missing, damaged or partly unknown file gives the usual values; `text_size` outside 8–32 is limited; what was saved is loaded again; a folder that cannot be written gives an error and keeps the change for this run
+- [x] Implement; the window opens with the size it last had, at least `MIN_WINDOW_SIZE`; tests pass; commit
 
 ### Task 2: Themes
 
@@ -64,8 +64,8 @@
 - `theme::apply(window: &Window, cx: &mut App)`
 - `Palette::{DARK, LIGHT}` with `text: [Rgb; 16]`; `Terminal::set_palette(&self, Palette)`, `Terminal::palette(&self) -> Palette`; `Terminal::frame(&self) -> Frame`
 
-- [ ] Failing tests: every pair of text and background colour in both themes has a contrast of 4.5, or 3 for icons and frames; each of `Palette::*.text` has 4.5 on its background, 3 for the two blacks; white on blue is unchanged; a colour the server sent itself is unchanged; OSC 11 answers with the palette in use; the theme follows the setting, and the system when set to do so
-- [ ] Implement, with the toolkit's title bar in every state of the window; tests pass; commit
+- [x] Failing tests: every pair of text and background colour in both themes has a contrast of 4.5, or 3 for icons and frames; each of `Palette::*.text` has 4.5 on its background, 3 for the two blacks; white on blue is unchanged; a colour the server sent itself is unchanged; OSC 11 answers with the palette in use; the theme follows the setting, and the system when set to do so
+- [x] Implement, with the toolkit's title bar in every state of the window; tests pass; commit
 
 ### Task 3: Settings page
 
@@ -76,15 +76,15 @@
 - `Workspace::new(vault, device: Rc<dyn Device>, lock, window, cx)`
 - Actions `Settings`, `LargerText`, `SmallerText`, `NormalText`
 
-- [ ] Failing tests: theme and text size change at once and are saved; larger text gives a smaller terminal, and the server hears of it; the shortcuts and palette entries do the same; password: wrong current, too short, not repeated, then right, after which the old one no longer opens the vault, the new one does, and a remembered device still does; remember on and off; the version is shown
-- [ ] Implement; tests pass; commit
+- [x] Failing tests: theme and text size change at once and are saved; larger text gives a smaller terminal, and the server hears of it; the shortcuts and palette entries do the same; password: wrong current, too short, not repeated, then right, after which the old one no longer opens the vault, the new one does, and a remembered device still does; remember on and off; the version is shown
+- [x] Implement; tests pass; commit
 
 ### Task 4: Keyboard and screen readers
 
 **Files:** `crates/app/src/{sidebar,workspace,actions}.rs` and whatever the check finds; test `crates/app/tests/keyboard.rs`
 
-- [ ] Failing tests: Down from the search field, arrows, Home, End and Enter in the host list; Tab reaches the buttons of the chosen host; a host can be added, edited, connected and deleted without a mouse; every page's controls can be reached with Tab, and every button and field on every page has a name
-- [ ] Implement; fix what the test finds; tests pass; commit
+- [x] Failing tests: Down from the search field, arrows, Home, End and Enter in the host list; Tab reaches the buttons of the chosen host; a host can be added, edited, connected and deleted without a mouse; every page's controls can be reached with Tab, and every button and field on every page has a name
+- [x] Implement; fix what the test finds; tests pass; commit
 
 ### Task 5: Icon, name and version details
 

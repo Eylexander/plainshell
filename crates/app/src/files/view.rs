@@ -47,7 +47,7 @@ pub struct FilesView {
     late: [bool; 2],
     /// Whether the keyboard was on the server's side last.
     on_remote: bool,
-    _events: [Subscription; 7],
+    _events: [Subscription; 8],
 }
 
 impl EventEmitter<SessionEvent> for FilesView {}
@@ -91,6 +91,7 @@ impl FilesView {
         let whole = connection.read(cx).whole.clone();
         let _events = [
             cx.on_focus_in(&whole, window, |_, _, cx| cx.emit(SessionEvent::Focused)),
+            cx.on_focus(&whole, window, |this, window, cx| this.focus(window, cx)),
             cx.on_focus_in(&local.focus_handle(cx), window, |this, _, _| {
                 this.on_remote = false;
             }),
@@ -170,7 +171,7 @@ impl FilesView {
             self.queue.update(cx, |queue, cx| queue.disconnected(cx));
         }
         if focused {
-            self.focus_handle(cx).focus(window, cx);
+            self.focus(window, cx);
         }
         cx.emit(SessionEvent::Changed);
         cx.notify();
@@ -304,7 +305,7 @@ impl FilesView {
                     let _ = this.update(cx, |this, cx| {
                         let copies = copies.clone();
                         this.queue.update(cx, |queue, cx| queue.add(copies, cx));
-                        this.focus_handle(cx).focus(window, cx);
+                        this.focus(window, cx);
                     });
                     true
                 })
@@ -330,6 +331,22 @@ impl FilesView {
         }
     }
 
+    /// Gives the keyboard to the files, or to what is shown instead of them.
+    pub fn focus(&self, window: &mut Window, cx: &mut App) {
+        let connection = self.connection.read(cx);
+        let focus = if let Some(field) = connection.field(cx) {
+            field
+        } else if connection.is_covered() {
+            // Files that cannot be seen must not react to keys.
+            connection.whole.clone()
+        } else if self.on_remote {
+            self.remote.focus_handle(cx)
+        } else {
+            self.local.focus_handle(cx)
+        };
+        focus.focus(window, cx);
+    }
+
     fn key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let whole = &self.connection.read(cx).whole;
         if event.keystroke.key == "enter" && whole.is_focused(window) && !self.is_open(cx) {
@@ -340,20 +357,10 @@ impl FilesView {
 }
 
 impl Focusable for FilesView {
+    /// The dock puts this on the frame around the tab as well. A Tab stop would then come before
+    /// all else in the tab, and the Tab key would skip what is above the real one.
     fn focus_handle(&self, cx: &App) -> FocusHandle {
-        let connection = self.connection.read(cx);
-        if let Some(field) = connection.field(cx) {
-            return field;
-        }
-        // Files that cannot be seen must not react to keys.
-        if connection.is_covered() {
-            return connection.whole.clone();
-        }
-        if self.on_remote {
-            self.remote.focus_handle(cx)
-        } else {
-            self.local.focus_handle(cx)
-        }
+        self.connection.read(cx).whole.clone()
     }
 }
 

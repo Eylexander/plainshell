@@ -80,7 +80,7 @@ impl<D: Disk> Pane<D> {
                 .col_movable(false)
                 .col_resizable(false);
             let focus = table.focus_handle(cx);
-            table.delegate_mut().set_focus(focus);
+            table.delegate_mut().set_focus(focus, cx);
             table
         });
         let selection = table.read(cx).selection_events().clone();

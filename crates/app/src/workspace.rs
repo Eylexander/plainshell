@@ -52,6 +52,9 @@ pub struct Workspace {
     /// their buttons.
     pub(crate) selected: Option<HostId>,
     pub(crate) hovered: Option<HostId>,
+    /// The chosen host in the list has the keyboard through this.
+    pub(crate) host_focus: FocusHandle,
+    pub(crate) host_scroll: ScrollHandle,
     pub(crate) page: Page,
     dock: Entity<DockArea>,
     _skin: Rc<DockSkin>,
@@ -128,12 +131,11 @@ impl View {
     }
 
     fn focus(&self, window: &mut Window, cx: &mut App) {
-        let focus = match self {
-            Self::Terminal(view) => view.focus_handle(cx),
-            Self::Files(view) => view.focus_handle(cx),
-            Self::Run(view) => view.focus_handle(cx),
-        };
-        focus.focus(window, cx);
+        match self {
+            Self::Terminal(view) => view.focus_handle(cx).focus(window, cx),
+            Self::Files(view) => view.update(cx, |view, cx| view.focus(window, cx)),
+            Self::Run(view) => view.update(cx, |view, cx| view.focus(window, cx)),
+        }
     }
 
     fn panel(&self) -> Arc<dyn base::dock::PanelView> {
@@ -244,6 +246,8 @@ impl Workspace {
             search,
             selected: None,
             hovered: None,
+            host_focus: cx.focus_handle().tab_stop(true),
+            host_scroll: ScrollHandle::new(),
             page: Page::Home,
             dock,
             _skin: skin,
@@ -883,7 +887,11 @@ impl Workspace {
             (
                 "home",
                 "Choose a host",
-                "Double-click one in the list to connect.",
+                if cfg!(target_os = "macos") {
+                    "Double-click one in the list. \u{2318}\u{21e7}P finds hosts and everything else."
+                } else {
+                    "Double-click one in the list. Ctrl+Shift+P finds hosts and everything else."
+                },
             )
         };
         div()
