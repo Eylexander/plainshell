@@ -59,6 +59,12 @@ pub enum SelectKind {
     Line,
 }
 
+/// Leaves the alternate screen, then resets every mode and colour, and starts a new line. The
+/// cursor is saved around the resets that would move it.
+const UNDO_MODES: &[u8] = b"\x1b[?1049l\x1b7\x1b[?6l\x1b[r\x1b8\x1b[0m\x1b(B\x0f\x1b>\x1b[4l\
+    \x1b[?1;1000;1002;1003;1004;1005;1006;2004l\x1b[?7;25;1007h\x1b[0 q\
+    \x1b]104\x07\x1b]110\x07\x1b]111\x07\x1b]112\x07\r\n";
+
 /// Something the terminal wants done outside its own screen.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Notice {
@@ -125,6 +131,17 @@ impl Terminal {
             find: Default::default(),
         };
         (terminal, feeder)
+    }
+
+    /// Continues this screen with another session. The text stays, but modes the last program
+    /// left behind, such as mouse reporting, are undone. Drop the old feeder first.
+    pub fn reopen(&self) -> Feeder {
+        let mut feeder = Feeder {
+            engine: self.engine.clone(),
+            parser: Processor::new(),
+        };
+        feeder.feed(UNDO_MODES);
+        feeder
     }
 
     pub fn resize(&self, size: Size) {

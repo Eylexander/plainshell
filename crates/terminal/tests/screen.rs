@@ -181,3 +181,25 @@ fn selects_text_words_and_lines() {
     t.extend(at(99, 99), Side::Right);
     assert_eq!(t.selected_text().unwrap(), "one two three\nfour five");
 }
+
+#[test]
+fn another_session_keeps_the_text_but_not_the_modes() {
+    let mut s = screen(
+        20,
+        6,
+        "one\r\ntwo\x1b[2;3r\x1b[?1000;1006;2004h\x1b[?25l\x1b[2;4H\x1b[31m",
+    );
+    s.feeder.feed(b"\x1b[?1049hfull screen program");
+    let fresh = screen(20, 6, "").terminal.mode();
+    drop(s.feeder);
+
+    let mut feeder = s.terminal.reopen();
+    feeder.feed(b"three\r\n4\r\n5");
+    let text = s.terminal.text();
+    let lines: Vec<_> = text.lines().map(str::trim_end).collect();
+    assert_eq!(lines, ["one", "two", "three", "4", "5"]);
+    assert_eq!(s.terminal.mode(), fresh);
+    let frame = s.terminal.frame(&PALETTE);
+    assert!(frame.cursor.is_some());
+    assert_eq!(run(&frame, "three").foreground, PALETTE.foreground);
+}
