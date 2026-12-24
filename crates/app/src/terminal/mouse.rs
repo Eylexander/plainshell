@@ -1,8 +1,8 @@
 //! Selecting, scrolling, and passing the mouse on to programs that ask for it.
 
 use gpui_kit::{
-    Context, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, ScrollEvent,
-    Window,
+    App, Context, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point,
+    ScrollEvent, Window,
 };
 use termirust_terminal::{
     Cell, Mode, Scroll, SelectKind, Side,
@@ -49,18 +49,18 @@ fn button(button: MouseButton) -> Option<Button> {
 
 impl TerminalView {
     /// Whether the program wants the mouse. Holding Shift keeps it for selecting.
-    pub(super) fn program_has_mouse(&self) -> bool {
-        self.mode().intersects(Mode::MOUSE_MODE)
+    pub(super) fn program_has_mouse(&self, cx: &App) -> bool {
+        self.mode(cx).intersects(Mode::MOUSE_MODE)
     }
 
     fn cell_at(&self, position: Point<Pixels>) -> Option<(Cell, Side)> {
         Some(self.mouse.cells?.hit(position))
     }
 
-    fn report(&mut self, action: MouseAction, cell: Cell, held: gpui_kit::Modifiers) {
+    fn report(&mut self, action: MouseAction, cell: Cell, held: gpui_kit::Modifiers, cx: &App) {
         self.mouse.reported = Some(cell);
-        if let Some(bytes) = input::mouse(action, cell, modifiers(held), self.mode()) {
-            self.send_quietly(bytes);
+        if let Some(bytes) = input::mouse(action, cell, modifiers(held), self.mode(cx)) {
+            self.send_quietly(bytes, cx);
         }
     }
 
@@ -73,10 +73,10 @@ impl TerminalView {
         let Some((cell, side)) = self.cell_at(event.position) else {
             return;
         };
-        if self.program_has_mouse() && !event.modifiers.shift {
+        if self.program_has_mouse(cx) && !event.modifiers.shift {
             if let Some(button) = button(event.button) {
                 self.mouse.held = Some(Held::Reported(button));
-                self.report(MouseAction::Press(button), cell, event.modifiers);
+                self.report(MouseAction::Press(button), cell, event.modifiers, cx);
             }
             return;
         }
@@ -127,7 +127,7 @@ impl TerminalView {
                     Some(Held::Reported(button)) => Some(button),
                     _ => None,
                 };
-                self.report(MouseAction::Move(button), cell, event.modifiers);
+                self.report(MouseAction::Move(button), cell, event.modifiers, cx);
             }
         }
     }
@@ -137,7 +137,7 @@ impl TerminalView {
             Some(Held::Reported(held)) if button(event.button) == Some(held) => {
                 self.mouse.held = None;
                 if let Some((cell, _)) = self.cell_at(event.position) {
-                    self.report(MouseAction::Release(held), cell, event.modifiers);
+                    self.report(MouseAction::Release(held), cell, event.modifiers, cx);
                 }
             }
             Some(Held::Selecting) if event.button == MouseButton::Left => {
@@ -160,8 +160,13 @@ impl TerminalView {
             return;
         }
         let (cell, _) = cells.hit(event.position);
-        match input::wheel(lines as i32, cell, modifiers(event.modifiers), self.mode()) {
-            Wheel::Send(bytes) => self.send_quietly(bytes),
+        match input::wheel(
+            lines as i32,
+            cell,
+            modifiers(event.modifiers),
+            self.mode(cx),
+        ) {
+            Wheel::Send(bytes) => self.send_quietly(bytes, cx),
             Wheel::Scroll(lines) => {
                 self.terminal.scroll(Scroll::Delta(lines));
                 cx.notify();

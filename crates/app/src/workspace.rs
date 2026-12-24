@@ -22,9 +22,10 @@ use termirust_ssh::{DEFAULT_TIMEOUT, Identity, SignIn, Target, Zeroizing};
 use termirust_vault::{Auth, Contents, Host, HostId, KeyId, Secret, Vault};
 
 use crate::{
+    connection::SessionEvent,
     host_form::{HostForm, HostFormEvent},
     keys_page::{KeysEvent, KeysPage},
-    terminal::{TerminalEvent, TerminalView},
+    terminal::TerminalView,
     ui,
 };
 
@@ -181,13 +182,13 @@ impl Workspace {
     }
 
     fn open_connections(&self, cx: &Context<Self>) -> usize {
-        let open = self.sessions.iter().filter(|s| s.view.read(cx).is_open());
+        let open = self.sessions.iter().filter(|s| s.view.read(cx).is_open(cx));
         open.count()
     }
 
     pub(crate) fn is_connected(&self, host: HostId, cx: &Context<Self>) -> bool {
         let mut sessions = self.sessions.iter().filter(|s| s.host == host);
-        sessions.any(|s| s.view.read(cx).is_live())
+        sessions.any(|s| s.view.read(cx).is_live(cx))
     }
 
     /// Whether the window can close now. If not, the user has been asked.
@@ -274,7 +275,7 @@ impl Workspace {
     fn on_terminal(
         &mut self,
         view: &Entity<TerminalView>,
-        event: &TerminalEvent,
+        event: &SessionEvent,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -284,13 +285,13 @@ impl Workspace {
             return;
         };
         match event {
-            TerminalEvent::Trust(server) => {
+            SessionEvent::Trust(server) => {
                 let server = server.clone();
                 if let Err(error) = self.vault.update(|c| c.trust(server)) {
                     window.push_notification(error.to_string(), cx);
                 }
             }
-            TerminalEvent::Reconnect => {
+            SessionEvent::Reconnect => {
                 let contents = self.vault.contents();
                 match contents.hosts.iter().find(|h| h.id == host) {
                     Some(host) => {
@@ -300,25 +301,25 @@ impl Workspace {
                     None => window.push_notification("This host is no longer saved.", cx),
                 }
             }
-            TerminalEvent::Edit => self.leave_for(Destination::Host(host), window, cx),
-            TerminalEvent::Split(placement) => {
+            SessionEvent::Edit => self.leave_for(Destination::Host(host), window, cx),
+            SessionEvent::Split(placement) => {
                 self.open_terminal(host, Some((id, *placement)), window, cx);
             }
-            TerminalEvent::Step(by) => self.step(id, *by, window, cx),
-            TerminalEvent::Focused => self.current = Some(id),
-            TerminalEvent::Close => {
+            SessionEvent::Step(by) => self.step(id, *by, window, cx),
+            SessionEvent::Focused => self.current = Some(id),
+            SessionEvent::Close => {
                 let view = view.clone();
                 self.dock
                     .update(cx, |dock, cx| dock.remove_panel(view, window, cx));
             }
-            TerminalEvent::Closed => {
+            SessionEvent::Closed => {
                 self.sessions.retain(|s| s.view != *view);
                 if self.current == Some(id) {
                     self.current = None;
                 }
                 cx.notify();
             }
-            TerminalEvent::Changed => cx.notify(),
+            SessionEvent::Changed => cx.notify(),
         }
     }
 

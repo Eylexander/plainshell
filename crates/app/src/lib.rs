@@ -3,6 +3,8 @@
 use gpui_kit::{App, Pixels, Size, px};
 
 mod actions;
+mod ask;
+mod connection;
 pub mod device;
 mod gate;
 mod host_form;

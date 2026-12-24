@@ -13,21 +13,17 @@ use gpui_kit::{
     Subscription, TestSupportExt, UTF16Selection, Window,
     base::Placement,
     component::{
-        ActiveTheme, Disableable, Sizable, StyledExt, WindowExt,
-        button::{Button, ButtonVariant, ButtonVariants},
+        ActiveTheme, StyledExt, WindowExt,
         dock::{BasePanel, Panel, PanelControl, PanelEvent},
         menu::{ContextMenuExt, PopupMenu},
     },
     div,
     prelude::*,
-    px,
 };
-use termirust_ssh::{Error, Event, Identity, Output, Replier, Reply, Shell, Target, open_shell};
+use termirust_ssh::{Output, Replier, Shell, Target, open_shell};
 use termirust_terminal::{Feeder, Mode, Notice, Scroll, Size, Terminal, input};
-use termirust_vault::KnownServer;
 
 use super::{
-    ask::{Answered, AskForm, card, identity},
     find::FindBar,
     grid::{Cells, Grid, PALETTE, color},
     mouse::{Mouse, modifiers},
@@ -37,47 +33,14 @@ use crate::{
         Close, Copy, Find, LIVE_TERMINAL, NextTab, PageDown, PageUp, Paste, PreviousTab, SESSION,
         SplitDown, SplitRight, TERMINAL,
     },
-    ui,
+    connection::{Connection, ConnectionEvent, SessionEvent, tab_title},
 };
 
 /// How much output is shown at once. Small enough to stay smooth when a lot arrives.
 const CHUNK_BYTES: usize = 16 * 1024;
 
-pub enum TerminalEvent {
-    /// The user accepted this server's identity.
-    Trust(KnownServer),
-    /// Answered with [`TerminalView::connect`], using what is saved by now.
-    Reconnect,
-    Edit,
-    Split(Placement),
-    /// Move to another tab: 1 for the next one, -1 for the one before.
-    Step(isize),
-    Focused,
-    Close,
-    Closed,
-    /// The connection started, ended or changed.
-    Changed,
-}
-
-enum State {
-    Connecting,
-    UnknownServer {
-        identity: Identity,
-        accept: Option<Reply<bool>>,
-    },
-    Ask {
-        form: Entity<AskForm>,
-        _answered: Subscription,
-    },
-    Live,
-    Ended(Result<(), Error>),
-}
-
 pub struct TerminalView {
-    name: SharedString,
-    /// The address and port in use, which can differ from what is saved by now.
-    server: (String, u16),
-    state: State,
+    connection: Entity<Connection>,
     /// Waits until the size of the terminal is known.
     waiting: Option<Target>,
     size: Option<Size>,
@@ -85,16 +48,13 @@ pub struct TerminalView {
     pub(super) terminal: Terminal,
     /// The unused start of the terminal's output, until the first connection.
     feeder: Option<Feeder>,
-    /// Whether there is text worth keeping on screen.
-    was_live: bool,
     shared: Arc<Shared>,
     wake: Sender<()>,
     marked: String,
     pub(super) mouse: Mouse,
     pub(super) find: Option<FindBar>,
     pub(super) focus: FocusHandle,
-    whole: FocusHandle,
-    _focused: Subscription,
+    _events: [Subscription; 2],
 }
 
 /// What the connection's threads and the interface both reach.
@@ -143,7 +103,7 @@ impl Drop for Screen {
     }
 }
 
-impl EventEmitter<TerminalEvent> for TerminalView {}
+impl EventEmitter<SessionEvent> for TerminalView {}
 impl EventEmitter<PanelEvent> for TerminalView {}
 
 impl TerminalView {
@@ -184,46 +144,53 @@ impl TerminalView {
         })
         .detach();
 
-        let whole = cx.focus_handle();
-        let _focused = cx.on_focus_in(&whole, window, |_, _, cx| cx.emit(TerminalEvent::Focused));
+        let connection = cx.new(|cx| Connection::new(name, &target, cx));
+        let whole = connection.read(cx).whole.clone();
+        let _events = [
+            cx.on_focus_in(&whole, window, |_, _, cx| cx.emit(SessionEvent::Focused)),
+            cx.subscribe_in(
+                &connection,
+                window,
+                |this, _, event, window, cx| match event {
+                    ConnectionEvent::Session(event) => cx.emit(event.clone()),
+                    ConnectionEvent::Entered { focused } => this.entered(*focused, window, cx),
+                },
+            ),
+        ];
         Self {
-            name: name.into(),
-            server: (target.address.clone(), target.port),
-            state: State::Connecting,
+            connection,
             waiting: Some(target),
             size: None,
             shell: None,
             terminal,
             feeder: Some(feeder),
-            was_live: false,
             shared,
             wake,
             marked: String::new(),
             mouse: Mouse::default(),
             find: None,
             focus: cx.focus_handle(),
-            whole,
-            _focused,
+            _events,
         }
     }
 
     /// Whether closing this would end a connection.
-    pub fn is_open(&self) -> bool {
-        !matches!(self.state, State::Ended(_))
+    pub fn is_open(&self, cx: &App) -> bool {
+        self.connection.read(cx).is_open()
     }
 
-    pub fn is_live(&self) -> bool {
-        matches!(self.state, State::Live)
+    pub fn is_live(&self, cx: &App) -> bool {
+        self.connection.read(cx).is_live()
     }
 
     /// Starts again on the same screen, once the last connection has ended.
     pub fn connect(&mut self, target: Target, window: &mut Window, cx: &mut Context<Self>) {
-        if self.is_open() {
+        if self.is_open(cx) {
             return;
         }
-        self.server = (target.address.clone(), target.port);
+        let connection = &self.connection;
+        connection.update(cx, |it, cx| it.begin(&target, window, cx));
         self.waiting = Some(target);
-        self.enter(State::Connecting, window, cx);
         self.start(window, cx);
     }
 
@@ -261,114 +228,28 @@ impl TerminalView {
             }
         });
         self.shell = Some(shell);
-        cx.spawn_in(window, async move |this, cx| {
-            while let Ok(event) = events.recv().await {
-                let seen = this.update_in(cx, |this, window, cx| this.happened(event, window, cx));
-                if seen.is_err() {
-                    break;
-                }
-            }
-        })
-        .detach();
+        self.connection
+            .update(cx, |it, cx| it.follow(events, window, cx));
     }
 
-    fn happened(&mut self, event: Event, window: &mut Window, cx: &mut Context<Self>) {
-        let state = match event {
-            Event::UnknownServer { identity, accept } => State::UnknownServer {
-                identity,
-                accept: Some(accept),
-            },
-            Event::Ask {
-                text,
-                prompts,
-                answer,
-            } => {
-                let form = cx.new(|cx| AskForm::new(text, prompts, answer, window, cx));
-                let _answered =
-                    cx.subscribe_in(&form, window, |this, _, _: &Answered, window, cx| {
-                        this.enter(State::Connecting, window, cx);
-                    });
-                State::Ask { form, _answered }
-            }
-            Event::Connected => {
-                self.was_live = true;
-                State::Live
-            }
-            Event::Ended(result) => {
-                self.shell = None;
-                *lock(&self.shared.replier) = None;
-                State::Ended(result)
-            }
-        };
-        self.enter(state, window, cx);
-    }
-
-    /// Shows a new state, keeping the keyboard here if it was here.
-    fn enter(&mut self, state: State, window: &mut Window, cx: &mut Context<Self>) {
-        let focused = self.whole.contains_focused(window, cx);
-        self.state = state;
+    fn entered(&mut self, focused: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.is_open(cx) {
+            self.shell = None;
+            *lock(&self.shared.replier) = None;
+        }
         self.marked.clear();
         // Someone looking for text can go on while the terminal stays in view.
-        let finding = !self.is_covered() && self.is_finding(window, cx);
+        let finding = !self.connection.read(cx).is_covered() && self.is_finding(window, cx);
         if focused && !finding {
             self.focus_handle(cx).focus(window, cx);
         }
-        cx.emit(TerminalEvent::Changed);
+        cx.emit(SessionEvent::Changed);
         cx.notify();
     }
 
-    fn accept(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let State::UnknownServer { identity, accept } = &mut self.state else {
-            return;
-        };
-        let (identity, accept) = (identity.clone(), accept.take());
-        self.trust(identity, cx);
-        if let Some(accept) = accept {
-            accept.send(true);
-        }
-        self.enter(State::Connecting, window, cx);
-    }
-
-    fn trust(&self, identity: Identity, cx: &mut Context<Self>) {
-        let (address, port) = self.server.clone();
-        cx.emit(TerminalEvent::Trust(KnownServer {
-            address,
-            port,
-            algorithm: identity.algorithm,
-            fingerprint: identity.fingerprint,
-        }));
-    }
-
-    fn ask_to_replace(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let State::Ended(Err(Error::ServerChanged { offered, .. })) = &self.state else {
-            return;
-        };
-        let offered = offered.clone();
-        let this = cx.weak_entity();
-        window.open_alert_dialog(cx, move |alert, _, _| {
-            let (this, offered) = (this.clone(), offered.clone());
-            alert
-                .title("Trust the new identity?")
-                .description(
-                    "Only do this if you know why it changed, for example because the server \
-                     was reinstalled.",
-                )
-                .confirm()
-                .ok_text("Trust and connect")
-                .ok_variant(ButtonVariant::Danger)
-                .on_ok(move |_, _, cx| {
-                    let _ = this.update(cx, |this, cx| {
-                        this.trust(offered.clone(), cx);
-                        cx.emit(TerminalEvent::Reconnect);
-                    });
-                    true
-                })
-        });
-    }
-
     /// What the program in the terminal has asked for.
-    pub(super) fn mode(&self) -> Mode {
-        if self.is_live() {
+    pub(super) fn mode(&self, cx: &App) -> Mode {
+        if self.is_live(cx) {
             self.terminal.mode()
         } else {
             Mode::empty()
@@ -376,8 +257,8 @@ impl TerminalView {
     }
 
     /// Sends something that is not typed, so it neither scrolls nor ends a selection.
-    pub(super) fn send_quietly(&self, bytes: Vec<u8>) {
-        if let Some(shell) = self.shell.as_ref().filter(|_| self.is_live()) {
+    pub(super) fn send_quietly(&self, bytes: Vec<u8>, cx: &App) {
+        if let Some(shell) = self.shell.as_ref().filter(|_| self.is_live(cx)) {
             shell.send(bytes);
         }
     }
@@ -389,11 +270,11 @@ impl TerminalView {
     }
 
     fn paste_text(&mut self, text: String, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.is_live() || text.is_empty() {
+        if !self.is_live(cx) || text.is_empty() {
             return;
         }
-        if !input::paste_runs_commands(&text, self.mode()) {
-            self.send(input::paste(&text, self.mode()), cx);
+        if !input::paste_runs_commands(&text, self.mode(cx)) {
+            self.send(input::paste(&text, self.mode(cx)), cx);
             return;
         }
         let text = SharedString::from(text);
@@ -408,7 +289,7 @@ impl TerminalView {
                 .on_ok(move |_, window, cx| {
                     let _ = this.update(cx, |this, cx| {
                         this.focus.focus(window, cx);
-                        this.send(input::paste(&pasted, this.mode()), cx);
+                        this.send(input::paste(&pasted, this.mode(cx)), cx);
                     });
                     true
                 })
@@ -416,10 +297,10 @@ impl TerminalView {
     }
 
     fn send(&mut self, bytes: Vec<u8>, cx: &mut Context<Self>) {
-        if !self.is_live() {
+        if !self.is_live(cx) {
             return;
         }
-        self.send_quietly(bytes);
+        self.send_quietly(bytes, cx);
         self.terminal.clear_selection();
         self.terminal.scroll(Scroll::Bottom);
         cx.notify();
@@ -432,13 +313,13 @@ impl TerminalView {
 
     fn key_down(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
         let key = &event.keystroke;
-        if !self.is_open() && key.key == "enter" {
-            cx.emit(TerminalEvent::Reconnect);
+        if !self.is_open(cx) && key.key == "enter" {
+            cx.emit(SessionEvent::Reconnect);
             cx.stop_propagation();
             return;
         }
         // Characters typed with AltGr or a dead key arrive as text instead.
-        if !self.is_live() || event.prefer_character_input || key.modifiers.platform {
+        if !self.is_live(cx) || event.prefer_character_input || key.modifiers.platform {
             return;
         }
         let modifiers = modifiers(key.modifiers);
@@ -449,8 +330,8 @@ impl TerminalView {
     }
 
     fn screen(&self, window: &Window, cx: &Context<Self>) -> AnyElement {
-        let live = self.is_live();
-        let mouse_taken = self.program_has_mouse();
+        let live = self.is_live(cx);
+        let mouse_taken = self.program_has_mouse(cx);
         let grid = Grid {
             view: cx.entity(),
             terminal: self.terminal.clone(),
@@ -462,7 +343,7 @@ impl TerminalView {
         let screen = div()
             .id("terminal")
             .role(Role::Terminal)
-            .aria_label(self.name.clone())
+            .aria_label(self.connection.read(cx).name.clone())
             .when(window.is_a11y_active(), |screen| {
                 screen.aria_value(self.terminal.text())
             })
@@ -494,145 +375,6 @@ impl TerminalView {
         screen
             .context_menu(move |entries, _, _| menu(entries, &focus))
             .into_any_element()
-    }
-
-    fn close_button(&self, label: &'static str, cx: &Context<Self>) -> Button {
-        Button::new("session-close")
-            .ghost()
-            .label(label)
-            .on_click(cx.listener(|_, _, _, cx| cx.emit(TerminalEvent::Close)))
-    }
-
-    fn reconnect_button(&self, label: &'static str, cx: &Context<Self>) -> Button {
-        Button::new("reconnect")
-            .primary()
-            .label(label)
-            .on_click(cx.listener(|_, _, _, cx| cx.emit(TerminalEvent::Reconnect)))
-    }
-
-    fn is_covered(&self) -> bool {
-        match &self.state {
-            State::Live => false,
-            State::Connecting | State::Ended(_) => !self.was_live || self.server_changed(),
-            State::UnknownServer { .. } | State::Ask { .. } => true,
-        }
-    }
-
-    /// Covers the terminal while there is something else to deal with.
-    fn cover(&self, cx: &Context<Self>) -> Option<AnyElement> {
-        if !self.is_covered() {
-            return None;
-        }
-        let name = &self.name;
-        Some(match &self.state {
-            State::Live => return None,
-            State::Connecting => card(
-                format!("Connecting to {name}\u{2026}"),
-                ui::hint(format!("{}, port {}", self.server.0, self.server.1), cx),
-                [self.close_button("Cancel", cx)],
-                cx,
-            ),
-            State::UnknownServer {
-                identity: shown, ..
-            } => card(
-                format!("First connection to {name}"),
-                div()
-                    .v_flex()
-                    .gap_4()
-                    .child(div().text_sm().child(
-                        "Is this the right server? Compare this fingerprint with one from \
-                         whoever runs it. TermiRust remembers it and warns you if it changes.",
-                    ))
-                    .child(identity("server-fingerprint", "Fingerprint", shown, cx)),
-                [
-                    Button::new("server-accept")
-                        .primary()
-                        .label("Trust and connect")
-                        .on_click(cx.listener(|this, _, window, cx| this.accept(window, cx))),
-                    self.close_button("Cancel", cx),
-                ],
-                cx,
-            ),
-            State::Ask { form, .. } => card(
-                format!("Sign in to {name}"),
-                form.clone(),
-                [self.close_button("Cancel", cx)],
-                cx,
-            ),
-            State::Ended(Err(Error::ServerChanged { saved, offered })) => card(
-                format!("{name} has a different identity"),
-                div()
-                    .id("server-changed")
-                    .role(Role::Alert)
-                    .test_support()
-                    .aria_label("The server's identity has changed. The connection was blocked.")
-                    .v_flex()
-                    .gap_4()
-                    .child(div().text_sm().child(
-                        "The connection was blocked and nothing was sent. The server may have \
-                         been reinstalled, or someone may be pretending to be it. Ask whoever \
-                         runs the server before going on.",
-                    ))
-                    .child(identity("saved-fingerprint", "Expected", saved, cx))
-                    .child(identity("offered-fingerprint", "Received", offered, cx)),
-                [
-                    self.close_button("Close", cx).primary(),
-                    Button::new("server-replace")
-                        .ghost()
-                        .label("Trust the new identity\u{2026}")
-                        .on_click(
-                            cx.listener(|this, _, window, cx| this.ask_to_replace(window, cx)),
-                        ),
-                ],
-                cx,
-            ),
-            State::Ended(result) => card(
-                format!("Could not connect to {name}"),
-                reason(result, cx),
-                [
-                    self.reconnect_button("Try again", cx),
-                    Button::new("session-edit")
-                        .label("Edit host")
-                        .on_click(cx.listener(|_, _, _, cx| cx.emit(TerminalEvent::Edit))),
-                    self.close_button("Close", cx),
-                ],
-                cx,
-            ),
-        })
-    }
-
-    fn server_changed(&self) -> bool {
-        matches!(self.state, State::Ended(Err(Error::ServerChanged { .. })))
-    }
-
-    /// Sits below the text of a session that has ended.
-    fn bar(&self, cx: &Context<Self>) -> Option<AnyElement> {
-        if !self.was_live || self.server_changed() {
-            return None;
-        }
-        let (text, busy) = match &self.state {
-            State::Ended(result) => (reason(result, cx), false),
-            State::Connecting => (ui::hint("Connecting\u{2026}", cx), true),
-            _ => return None,
-        };
-        let bar = div()
-            .flex()
-            .flex_none()
-            .items_center()
-            .gap_2()
-            .px_3()
-            .py_2()
-            .border_t_1()
-            .border_color(cx.theme().border)
-            .bg(cx.theme().background)
-            .child(div().flex_1().min_w_0().child(text))
-            .child(
-                self.reconnect_button("Reconnect", cx)
-                    .small()
-                    .disabled(busy),
-            )
-            .child(self.close_button("Close", cx).small());
-        Some(bar.into_any_element())
     }
 }
 
@@ -681,30 +423,10 @@ fn menu(entries: PopupMenu, terminal: &FocusHandle) -> PopupMenu {
         .menu("Split down", Box::new(SplitDown))
 }
 
-/// Why a session ended.
-fn reason(result: &Result<(), Error>, cx: &App) -> AnyElement {
-    match result {
-        Ok(()) => {
-            let text = "The session has ended.";
-            div()
-                .id("session-ended")
-                .role(Role::Status)
-                .test_support()
-                .aria_label(text)
-                .child(ui::hint(text, cx))
-                .into_any_element()
-        }
-        Err(error) => ui::error("session-ended", error.to_string(), cx),
-    }
-}
-
 impl Focusable for TerminalView {
     fn focus_handle(&self, cx: &App) -> FocusHandle {
-        match &self.state {
-            State::Ask { form, .. } => form.read(cx).first(cx),
-            _ => None,
-        }
-        .unwrap_or_else(|| self.focus.clone())
+        let field = self.connection.read(cx).field(cx);
+        field.unwrap_or_else(|| self.focus.clone())
     }
 }
 
@@ -718,23 +440,14 @@ impl BasePanel for TerminalView {
     }
 
     fn on_removed(&mut self, _: &mut Window, cx: &mut Context<Self>) {
-        cx.emit(TerminalEvent::Closed);
+        cx.emit(SessionEvent::Closed);
     }
 }
 
 impl Panel for TerminalView {
     fn title(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let dot = match self.state {
-            State::Live => cx.theme().success,
-            State::Ended(_) => cx.theme().muted_foreground,
-            _ => cx.theme().warning,
-        };
-        div()
-            .flex()
-            .items_center()
-            .gap_2()
-            .child(div().flex_none().size(px(6.)).rounded_full().bg(dot))
-            .child(self.name.clone())
+        let connection = self.connection.read(cx);
+        tab_title(connection.name.clone(), connection.dot(cx))
     }
 
     fn zoom_control(&self, _: &App) -> Option<PanelControl> {
@@ -757,27 +470,31 @@ impl Panel for TerminalView {
 
 impl Render for TerminalView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let (whole, bar, cover) = self.connection.update(cx, |connection, cx| {
+            let whole = connection.whole.clone();
+            (whole, connection.bar(cx), connection.cover(cx))
+        });
         div()
             .id(("session", cx.entity_id()))
             .key_context(SESSION)
-            .track_focus(&self.whole)
-            .on_action(cx.listener(|_, _: &Close, _, cx| cx.emit(TerminalEvent::Close)))
+            .track_focus(&whole)
+            .on_action(cx.listener(|_, _: &Close, _, cx| cx.emit(SessionEvent::Close)))
             .on_action(cx.listener(|_, _: &SplitRight, _, cx| {
-                cx.emit(TerminalEvent::Split(Placement::Right));
+                cx.emit(SessionEvent::Split(Placement::Right));
             }))
             .on_action(cx.listener(|_, _: &SplitDown, _, cx| {
-                cx.emit(TerminalEvent::Split(Placement::Bottom));
+                cx.emit(SessionEvent::Split(Placement::Bottom));
             }))
             .on_action(cx.listener(|this, _: &Find, window, cx| this.open_find(window, cx)))
-            .on_action(cx.listener(|_, _: &NextTab, _, cx| cx.emit(TerminalEvent::Step(1))))
-            .on_action(cx.listener(|_, _: &PreviousTab, _, cx| cx.emit(TerminalEvent::Step(-1))))
+            .on_action(cx.listener(|_, _: &NextTab, _, cx| cx.emit(SessionEvent::Step(1))))
+            .on_action(cx.listener(|_, _: &PreviousTab, _, cx| cx.emit(SessionEvent::Step(-1))))
             .relative()
             .v_flex()
             .size_full()
             .child(self.screen(window, cx))
-            .children(self.bar(cx))
+            .children(bar)
             .children(self.find_bar(cx))
-            .children(self.cover(cx))
+            .children(cover)
     }
 }
 

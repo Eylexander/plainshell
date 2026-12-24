@@ -92,8 +92,8 @@
 
 **Produces:** `Connection`, an entity with `new(name, &Target)`, `begin(&Target)`, `follow(Receiver<Event>)`, `state()`, `cover()`, `bar()`; `SessionEvent`, the former `TerminalEvent` plus `OpenFiles`, sent by both kinds of tab
 
-- [ ] Move the code without changing behaviour. Every existing test passes unchanged.
-- [ ] Commit.
+- [x] Move the code without changing behaviour. Every existing test passes unchanged.
+- [x] Commit.
 
 ### Task 5: Browsing in the app
 
