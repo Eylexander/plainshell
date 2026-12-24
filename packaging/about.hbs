@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Licenses of the libraries</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { max-width: 50rem; margin: 2rem auto; padding: 0 1rem; font: 1rem/1.5 system-ui, sans-serif; }
+  pre { white-space: pre-wrap; padding: 1rem; border: 1px solid; border-radius: .4rem; font-size: .85rem; }
+  h2 { margin-top: 3rem; }
+</style>
+<h1>Licenses of the libraries</h1>
+<p>This program contains the work of many people. These are their licenses, with the libraries that each one covers.
+<ul>
+{{#each overview}}
+  <li><a href="#{{id}}">{{name}}</a> ({{count}})
+{{/each}}
+</ul>
+{{#each licenses}}
+<h2 id="{{id}}">{{name}}</h2>
+<ul>
+{{#each used_by}}
+  <li><a href="{{#if crate.repository}}{{crate.repository}}{{else}}https://crates.io/crates/{{crate.name}}{{/if}}">{{crate.name}} {{crate.version}}</a>
+{{/each}}
+</ul>
+<pre>{{text}}</pre>
+{{/each}}

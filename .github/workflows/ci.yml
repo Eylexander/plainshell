@@ -8,6 +8,8 @@ on:
     # New advisories can appear without any change here.
     - cron: "17 6 * * 1"
   workflow_dispatch:
+  # A release runs all of this first.
+  workflow_call:
 
 permissions:
   contents: read
