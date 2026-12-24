@@ -14,7 +14,7 @@ use std::{
 };
 
 use russh::{
-    Channel, ChannelId, ChannelMsg, MethodKind, MethodSet, Pty,
+    Channel, ChannelId, ChannelMsg, MethodKind, MethodSet, Pty, Sig,
     keys::{Algorithm, HashAlg, PrivateKey, PublicKey},
     server::{self, Auth, Response, Session},
 };
@@ -41,6 +41,7 @@ pub struct Rules {
     pub host_keys: Vec<PrivateKey>,
     pub banner: Option<&'static str>,
     pub no_files: bool,
+    pub no_commands: bool,
     /// How many channels a connection can have, if there is a limit.
     pub max_channels: Option<usize>,
 }
@@ -347,6 +348,24 @@ impl server::Handler for Handler {
         session.channel_success(channel)
     }
 
+    async fn exec_request(
+        &mut self,
+        channel: ChannelId,
+        data: &[u8],
+        session: &mut Session,
+    ) -> Result<(), Self::Error> {
+        let command = String::from_utf8_lossy(data).into_owned();
+        self.note(format!("exec {command}"));
+        if self.shared.rules.no_commands {
+            return session.channel_failure(channel);
+        }
+        session.channel_success(channel)?;
+        if let Some(channel) = self.channels.remove(&channel) {
+            tokio::spawn(run(channel, session.handle(), command, self.shared.clone()));
+        }
+        Ok(())
+    }
+
     async fn subsystem_request(
         &mut self,
         channel: ChannelId,
@@ -377,6 +396,79 @@ impl server::Handler for Handler {
         self.note(format!("resize {cols}x{rows}"));
         Ok(())
     }
+}
+
+/// Runs one of these commands: `echo ESCAPED`, `fail CODE` (prints to both streams),
+/// `die SIGNAL`, `input` (repeats its input once that has ended), `forever` (never stops
+/// printing), `wait` (ends on a signal), `stubborn` (does not), `vanish` (ends without saying
+/// how).
+async fn run(
+    channel: Channel<server::Msg>,
+    session: server::Handle,
+    command: String,
+    shared: Arc<Shared>,
+) {
+    let id = channel.id();
+    let (mut reader, writer) = channel.split();
+    let mut out = writer.make_writer();
+    let mut err = writer.make_writer_ext(Some(1));
+    let (name, rest) = command.split_once(' ').unwrap_or((&command, ""));
+    let mut status = 0;
+    match name {
+        "echo" => {
+            let text = rest.replace("\\e", "\x1b").replace("\\n", "\n") + "\n";
+            let _ = out.write_all(text.as_bytes()).await;
+        }
+        "fail" => {
+            let _ = out.write_all(b"to stdout\n").await;
+            let _ = err.write_all(b"to stderr\n").await;
+            status = rest.parse().unwrap();
+        }
+        "die" => {
+            let signal = Sig::Custom(rest.into());
+            let empty = String::new;
+            let _ = session
+                .exit_signal_request(id, signal, false, empty(), empty())
+                .await;
+            let _ = writer.close().await;
+            return;
+        }
+        "forever" => while out.write_all(&b"more\n".repeat(500)).await.is_ok() {},
+        "input" | "wait" | "stubborn" => {
+            let _ = out.write_all(b"started\n").await;
+            let mut input = vec![];
+            loop {
+                match reader.wait().await {
+                    Some(ChannelMsg::Data { data }) => input.extend_from_slice(&data),
+                    Some(ChannelMsg::Eof) if name == "input" => break,
+                    Some(ChannelMsg::Signal { signal }) => {
+                        let entry = format!("signal {signal:?}");
+                        shared.log.lock().unwrap().push(entry);
+                        if name == "wait" {
+                            status = 143;
+                            break;
+                        }
+                    }
+                    None => return,
+                    Some(_) => {}
+                }
+            }
+            let text = format!("input: {:?}\n", String::from_utf8_lossy(&input));
+            let _ = out.write_all(text.as_bytes()).await;
+        }
+        "vanish" => {
+            let _ = writer.close().await;
+            return;
+        }
+        _ => {
+            let text = format!("{name}: command not found\n");
+            let _ = err.write_all(text.as_bytes()).await;
+            status = 127;
+        }
+    }
+    let _ = writer.eof().await;
+    let _ = writer.exit_status(status).await;
+    let _ = writer.close().await;
 }
 
 /// Echoes what is typed, and runs these commands:

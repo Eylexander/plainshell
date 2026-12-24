@@ -58,8 +58,8 @@
 
 **Produces:** `Snippet { id: SnippetId, name: String, command: String }`; `Contents::{snippets, upsert_snippet, remove_snippet}`; `search_snippets(&[Snippet], &str) -> Vec<&Snippet>`, sorted by name, matching every word in the name or command
 
-- [ ] Failing tests: upsert replaces by ID, remove, search and order, contents without snippets still load
-- [ ] Implement; tests pass; commit
+- [x] Failing tests: upsert replaces by ID, remove, search and order, contents without snippets still load
+- [x] Implement; tests pass; commit
 
 ### Task 2: Running a command
 
@@ -72,10 +72,10 @@
 - `Error::NoCommand`: "The server did not run the command."
 - `PlainText::{new(limit: usize), write(&[u8]), text() -> &str, is_cut() -> bool}`
 
-- [ ] The test server runs commands: `echo TEXT`, `fail CODE` (prints to both streams), `die SIGNAL`, `input` (ends when its input is closed), `forever`, `wait` (ends on a signal), `vanish` (closes without a status); it logs `exec COMMAND` and `signal NAME`; a rule refuses commands
-- [ ] Failing tests: output of both streams and status; signal; no status; input is closed; refused; lost connection is an error, not an exit; stopping sends TERM, ends within the limit and leaves no connection; endless output keeps to the speed of a slow reader; the banner is not part of the output
-- [ ] Failing tests for `PlainText`: text split inside a character or a sequence; colours, titles and control characters are gone; `\r\n` and `\n` are one line end; a lone `\r` starts the line again; invalid bytes; the limit cuts at a line start, or inside one very long line at a character
-- [ ] Implement; tests pass; commit
+- [x] The test server runs commands: `echo TEXT`, `fail CODE` (prints to both streams), `die SIGNAL`, `input` (ends when its input is closed), `forever`, `wait` (ends on a signal), `stubborn` (ignores signals), `vanish` (closes without a status); it logs `exec COMMAND` and `signal NAME`; a rule refuses commands
+- [x] Failing tests: output of both streams and status; signal; no status; input is closed; refused; lost connection is an error, not an exit; stopping sends TERM, ends within the limit and leaves no connection; endless output keeps to the speed of a slow reader; the banner is not part of the output
+- [x] Failing tests for `PlainText`: text split inside a character or a sequence; colours, titles and control characters are gone; `\r\n` and `\n` are one line end; a lone `\r` starts the line again; invalid bytes; the limit cuts at a line start, or inside one very long line at a character
+- [x] Implement; tests pass; commit
 
 ### Task 3: Snippets page
 
