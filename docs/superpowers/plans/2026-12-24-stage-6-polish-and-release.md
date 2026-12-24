@@ -92,7 +92,7 @@
 
 **Interfaces — produces:** `termirust::NAME`, the one place in the app with the name.
 
-- [ ] Draw an icon that reads at 16 pixels and does not resemble Termius; embed it with the version details; check in Explorer's properties and the taskbar; commit
+- [x] Draw an icon that reads at 16 pixels and does not resemble Termius; embed it with the version details; check in Explorer's properties and the taskbar; commit
 
 ### Task 6: Installer, checksums and release workflow
 

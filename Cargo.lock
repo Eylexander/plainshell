@@ -8097,6 +8097,7 @@ version = "0.1.0"
 dependencies = [
  "async-channel",
  "directories",
+ "embed-resource",
  "gpui-kit",
  "jiff 1.1.1",
  "rand 0.10.5",

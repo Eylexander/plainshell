@@ -26,7 +26,7 @@ mod ui;
 mod workspace;
 
 /// What the app is called. A working name.
-pub const NAME: &str = "TermiRust";
+pub const NAME: &str = env!("APP_NAME");
 
 /// The smallest window the interface is designed for.
 pub const MIN_WINDOW_SIZE: Size<Pixels> = Size {

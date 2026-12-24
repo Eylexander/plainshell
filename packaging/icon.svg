@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <rect x="8" y="8" width="240" height="240" rx="52" fill="#2458d3"/>
+  <!-- Two lines in a terminal, or two hosts, and the cursor. -->
+  <rect x="48" y="72" width="160" height="40" rx="12" fill="#fff"/>
+  <rect x="48" y="144" width="80" height="40" rx="12" fill="#fff"/>
+  <rect x="152" y="136" width="56" height="56" rx="12" fill="#ffb454"/>
+</svg>

@@ -16,6 +16,7 @@ termirust-vault = { path = "crates/vault" }
 
 # Pins the matching GPUI release. Upgrade on its own, never alongside other changes.
 gpui-kit = "=1.1.0"
+embed-resource = "3.0.12"
 
 alacritty_terminal = "0.26.0"
 argon2 = { version = "0.6.0", default-features = false, features = ["alloc", "zeroize"] }
