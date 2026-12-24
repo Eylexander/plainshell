@@ -1,0 +1,379 @@
+//! The page with settings. Everything applies at once, except a new master password.
+
+use gpui_kit::{
+    AnyElement, App, Context, Entity, EventEmitter, IntoElement, Render, Role, ScrollHandle,
+    SharedString, Subscription, TestSupportExt, Window,
+    component::{
+        ActiveTheme, Disableable, IconName, StyledExt,
+        button::{Button, ButtonVariants},
+        input::{Input, InputEvent, InputState},
+        radio::{Radio, RadioGroup},
+        switch::Switch,
+    },
+    div,
+    prelude::*,
+    px,
+};
+use termirust_vault::{MIN_PASSWORD_CHARS, NewPassword, PasswordChange, Secret, VaultError};
+
+use crate::{
+    NAME,
+    settings::{Settings, TEXT_SIZES, ThemeChoice},
+    terminal::{FONT, color},
+    theme, ui,
+};
+
+pub enum SettingsEvent {
+    /// Unlock without the password on this device, or stop doing so.
+    Remember(bool),
+    Password(NewPassword),
+}
+
+pub struct SettingsPage {
+    change: PasswordChange,
+    remembered: bool,
+    current: Entity<InputState>,
+    new: Entity<InputState>,
+    repeat: Entity<InputState>,
+    busy: bool,
+    changed: bool,
+    problem: Option<(Field, SharedString)>,
+    scroll: ScrollHandle,
+    _enter: [Subscription; 3],
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Field {
+    Current,
+    New,
+    Repeat,
+}
+
+const THEMES: [(ThemeChoice, &str, &str); 3] = [
+    (ThemeChoice::System, "theme-system", "Same as system"),
+    (ThemeChoice::Light, "theme-light", "Light"),
+    (ThemeChoice::Dark, "theme-dark", "Dark"),
+];
+
+impl EventEmitter<SettingsEvent> for SettingsPage {}
+
+impl SettingsPage {
+    pub fn new(
+        change: PasswordChange,
+        remembered: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let mut field = || cx.new(|cx| InputState::new(window, cx).masked(true));
+        let (current, new, repeat) = (field(), field(), field());
+        let _enter = [&current, &new, &repeat].map(|input| {
+            cx.subscribe_in(input, window, |this, _, event, window, cx| {
+                if matches!(event, InputEvent::PressEnter { .. }) {
+                    this.submit(window, cx);
+                }
+            })
+        });
+        Self {
+            change,
+            remembered,
+            current,
+            new,
+            repeat,
+            busy: false,
+            changed: false,
+            problem: None,
+            scroll: ScrollHandle::new(),
+            _enter,
+        }
+    }
+
+    pub fn set_remembered(&mut self, remembered: bool, cx: &mut Context<Self>) {
+        self.remembered = remembered;
+        cx.notify();
+    }
+
+    /// The vault has the new password, or could not be saved.
+    pub fn password_changed(
+        &mut self,
+        result: Result<PasswordChange, VaultError>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.busy = false;
+        match result {
+            Ok(change) => {
+                self.change = change;
+                self.changed = true;
+                for input in [&self.current, &self.new, &self.repeat] {
+                    input.update(cx, |input, cx| input.set_value("", window, cx));
+                }
+            }
+            Err(error) => self.fail(Field::Repeat, error.to_string(), window, cx),
+        }
+        cx.notify();
+    }
+
+    fn submit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.busy {
+            return;
+        }
+        self.problem = None;
+        self.changed = false;
+        let read = |input: &Entity<InputState>| Secret::new(input.read(cx).value().to_string());
+        let (current, new, repeat) = (read(&self.current), read(&self.new), read(&self.repeat));
+        if new.expose().chars().count() < MIN_PASSWORD_CHARS {
+            self.fail(Field::New, VaultError::WeakPassword.to_string(), window, cx);
+            return;
+        }
+        if new.expose() != repeat.expose() {
+            self.fail(Field::Repeat, "The passwords do not match.", window, cx);
+            return;
+        }
+        self.busy = true;
+        cx.notify();
+        let change = self.change.clone();
+        // Deriving keys is slow on purpose, so keep that off the interface thread.
+        let work = cx
+            .background_executor()
+            .spawn(async move { change.prepare(&current, &new) });
+        cx.spawn_in(window, async move |this, cx| {
+            let result = work.await;
+            let _ = this.update_in(cx, |this, window, cx| match result {
+                // The workspace answers with `password_changed`.
+                Ok(new) => cx.emit(SettingsEvent::Password(new)),
+                Err(error) => {
+                    this.busy = false;
+                    let text = match error {
+                        // The vault is open, so its file cannot be the problem.
+                        VaultError::WrongPassword => "That password is not right.".into(),
+                        error => error.to_string(),
+                    };
+                    this.fail(Field::Current, text, window, cx);
+                }
+            });
+        })
+        .detach();
+    }
+
+    fn fail(
+        &mut self,
+        field: Field,
+        text: impl Into<SharedString>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.problem = Some((field, text.into()));
+        let input = match field {
+            Field::Current => &self.current,
+            Field::New => &self.new,
+            Field::Repeat => &self.repeat,
+        };
+        input.update(cx, |input, cx| input.focus(window, cx));
+        cx.notify();
+    }
+
+    fn appearance(&self, cx: &Context<Self>) -> AnyElement {
+        let chosen = Settings::get(cx).theme;
+        let group = RadioGroup::horizontal("theme")
+            .children(
+                THEMES
+                    .iter()
+                    .map(|(_, id, label)| Radio::new(*id).label(*label)),
+            )
+            .selected_index(THEMES.iter().position(|(theme, ..)| *theme == chosen))
+            .on_change(|at, window, cx| {
+                let theme = THEMES[*at].0;
+                Settings::change_in(window, cx, |settings| settings.theme = theme);
+                theme::apply(window, cx);
+            });
+        section("Appearance")
+            .child(ui::field("theme", "Theme", group, None, cx))
+            .into_any_element()
+    }
+
+    fn terminal(&self, cx: &Context<Self>) -> AnyElement {
+        let size = Settings::get(cx).text_size;
+        let button = |id: &'static str, label: &'static str, icon, by: i8, end: u8| {
+            Button::new(id)
+                .icon(icon)
+                .accessibility_label(label)
+                .tooltip(label)
+                .disabled(size == end)
+                .on_click(move |_, window, cx| step_text(by, window, cx))
+        };
+        let palette = theme::palette(cx);
+        let sizes = div()
+            .flex()
+            .items_center()
+            .gap_2()
+            .child(button(
+                "text-smaller",
+                "Smaller text",
+                IconName::Minus,
+                -1,
+                *TEXT_SIZES.start(),
+            ))
+            .child(
+                div()
+                    .id("text-size")
+                    .role(Role::Status)
+                    .test_support()
+                    .aria_label(format!("Text size {size}"))
+                    .w(px(32.))
+                    .text_center()
+                    .child(size.to_string()),
+            )
+            .child(button(
+                "text-larger",
+                "Larger text",
+                IconName::Plus,
+                1,
+                *TEXT_SIZES.end(),
+            ));
+        section("Terminal")
+            .child(ui::field("text-size", "Text size", sizes, None, cx))
+            .child(
+                div()
+                    .h(px(56.))
+                    .px_3()
+                    .flex()
+                    .items_center()
+                    .overflow_hidden()
+                    .rounded(cx.theme().radius)
+                    .border_1()
+                    .border_color(cx.theme().border)
+                    .bg(color(palette.background))
+                    .font_family(FONT)
+                    .text_size(Settings::text_size(cx))
+                    .whitespace_nowrap()
+                    .child(div().text_color(color(palette.text[2])).child("you@server"))
+                    .child(
+                        div()
+                            .text_color(color(palette.foreground))
+                            .child(":~$ uptime"),
+                    ),
+            )
+            .into_any_element()
+    }
+
+    fn security(&self, cx: &Context<Self>) -> AnyElement {
+        let input = |id: &'static str, label: &'static str, state, field| {
+            let problem = self.problem.as_ref().filter(|(at, _)| *at == field);
+            let control = Input::new(state)
+                .id(id)
+                .aria_label(label)
+                .disabled(self.busy);
+            ui::field(id, label, control, problem.map(|(_, text)| text), cx)
+        };
+        section("Security")
+            .child(
+                div()
+                    .v_flex()
+                    .gap_1()
+                    .child(
+                        Switch::new("remember")
+                            .label("Remember on this device")
+                            .checked(self.remembered)
+                            .on_change(cx.listener(|_, on: &bool, _, cx| {
+                                cx.emit(SettingsEvent::Remember(*on));
+                            })),
+                    )
+                    .child(ui::hint(
+                        "Opens the vault without the master password. Anyone who can use your \
+                         account on this device can then open it.",
+                        cx,
+                    )),
+            )
+            .child(div().font_medium().child("Change the master password"))
+            .child(input(
+                "password-current",
+                "Current password",
+                &self.current,
+                Field::Current,
+            ))
+            .child(input("password-new", "New password", &self.new, Field::New))
+            .child(input(
+                "password-repeat",
+                "Repeat new password",
+                &self.repeat,
+                Field::Repeat,
+            ))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_3()
+                    .child(
+                        Button::new("password-change")
+                            .primary()
+                            .label("Change password")
+                            .loading(self.busy)
+                            .on_click(cx.listener(|this, _, window, cx| this.submit(window, cx))),
+                    )
+                    .when(self.changed, |row| {
+                        let text = "Password changed";
+                        row.child(
+                            div()
+                                .id("password-changed")
+                                .role(Role::Status)
+                                .test_support()
+                                .aria_label(text)
+                                .child(ui::hint(text, cx)),
+                        )
+                    }),
+            )
+            .into_any_element()
+    }
+
+    fn about(cx: &App) -> AnyElement {
+        let name = format!("{NAME} {}", env!("CARGO_PKG_VERSION"));
+        section("About")
+            .child(
+                div()
+                    .v_flex()
+                    .gap_1()
+                    .child(
+                        div()
+                            .id("version")
+                            .role(Role::Label)
+                            .test_support()
+                            .aria_label(name.clone())
+                            .child(name),
+                    )
+                    .child(ui::hint(
+                        "Free software under the GNU General Public License, version 3. It comes \
+                         with no warranty.",
+                        cx,
+                    )),
+            )
+            .into_any_element()
+    }
+}
+
+/// Changes the size of the text in every terminal.
+pub fn step_text(by: i8, window: &mut Window, cx: &mut App) {
+    Settings::change_in(window, cx, |settings| {
+        settings.text_size = settings.text_size.saturating_add_signed(by);
+    });
+}
+
+fn section(title: &'static str) -> gpui_kit::Div {
+    div()
+        .v_flex()
+        .gap_4()
+        .child(div().text_lg().font_semibold().child(title))
+}
+
+impl Render for SettingsPage {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let page = div()
+            .v_flex()
+            .gap_8()
+            .child(div().text_xl().font_semibold().child("Settings"))
+            .child(self.appearance(cx))
+            .child(self.terminal(cx))
+            .child(self.security(cx))
+            .child(Self::about(cx));
+        ui::plain_page(&self.scroll, page)
+    }
+}

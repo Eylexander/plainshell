@@ -2,8 +2,9 @@
 
 use gpui_kit::{
     AnyElement, ClickEvent, Context, IntoElement, Role, SharedString, TestSupportExt,
+    assets::IconName,
     component::{
-        ActiveTheme, Icon, IconName, Sizable, StyledExt,
+        ActiveTheme, Icon, Sizable, StyledExt,
         button::{Button, ButtonVariants},
         input::Input,
         list::ListItem,
@@ -176,6 +177,15 @@ impl Workspace {
                     cx.listener(move |this, _, window, cx| this.leave_for(to, window, cx)),
                 )
             };
+        let small = |id: &'static str, label: &'static str, icon: IconName, to: Destination| {
+            Button::new(id)
+                .ghost()
+                .small()
+                .icon(icon)
+                .tooltip(label)
+                .accessibility_label(label)
+                .on_click(cx.listener(move |this, _, window, cx| this.leave_for(to, window, cx)))
+        };
         div()
             .v_flex()
             .flex_none()
@@ -238,10 +248,17 @@ impl Workspace {
                     .child(
                         div()
                             .flex()
-                            .justify_between()
+                            .items_center()
                             .child(link("snippets", "Snippets", Destination::Snippets))
                             .child(link("keys", "Keys", Destination::Keys))
-                            .child(link("lock", "Lock", Destination::Lock)),
+                            .child(div().flex_1())
+                            .child(small(
+                                "settings",
+                                "Settings",
+                                IconName::Settings,
+                                Destination::Settings,
+                            ))
+                            .child(small("lock", "Lock", IconName::Lock, Destination::Lock)),
                     ),
             )
     }

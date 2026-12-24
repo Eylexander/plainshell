@@ -17,6 +17,7 @@ use termirust_ssh::{Error, Event, Identity, Reply, Target};
 use termirust_vault::KnownServer;
 
 use crate::{
+    NAME,
     ask::{Answered, AskForm, card, identity},
     ui,
 };
@@ -300,10 +301,10 @@ impl Connection {
                 div()
                     .v_flex()
                     .gap_4()
-                    .child(div().text_sm().child(
+                    .child(div().text_sm().child(format!(
                         "Is this the right server? Compare this fingerprint with one from \
-                         whoever runs it. TermiRust remembers it and warns you if it changes.",
-                    ))
+                         whoever runs it. {NAME} remembers it and warns you if it changes.",
+                    )))
                     .child(identity("server-fingerprint", "Fingerprint", shown, cx)),
                 [
                     Button::new("server-accept")

@@ -8,7 +8,7 @@ mod search;
 mod secret;
 
 pub use crypto::DataKey;
-pub use file::{MIN_PASSWORD_CHARS, Vault, VaultError};
+pub use file::{MIN_PASSWORD_CHARS, NewPassword, PasswordChange, Vault, VaultError};
 pub use model::{
     Auth, Contents, Host, HostId, KeyId, KeyInUse, KnownServer, Snippet, SnippetId, StoredKey,
 };

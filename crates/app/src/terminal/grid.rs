@@ -18,7 +18,7 @@ use super::{
 };
 use crate::settings::Settings;
 
-const FONT: &str = if cfg!(target_os = "windows") {
+pub const FONT: &str = if cfg!(target_os = "windows") {
     "Consolas"
 } else if cfg!(target_os = "macos") {
     "Menlo"

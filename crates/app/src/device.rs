@@ -43,7 +43,7 @@ impl Device for ThisDevice {
 pub fn vault_path() -> Option<PathBuf> {
     let folder = match std::env::var_os("TERMIRUST_DATA_DIR") {
         Some(folder) => folder.into(),
-        None => directories::ProjectDirs::from("", "", "TermiRust")?
+        None => directories::ProjectDirs::from("", "", crate::NAME)?
             .data_dir()
             .to_path_buf(),
     };

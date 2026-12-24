@@ -125,15 +125,21 @@ impl Vault {
         Ok(result)
     }
 
-    /// Also replaces the data key, so nothing derived from the old password opens later saves.
-    /// A remembered key stops working and must be stored again.
-    pub fn change_password(&mut self, current: &Secret, new: &Secret) -> Result<(), VaultError> {
-        crypto::unwrap(&self.prefix, current)?;
-        check_strength(new)?;
-        let key = DataKey::generate()?;
-        let prefix = crypto::wrap(new, KdfSettings::read(&self.prefix), &key)?;
-        let before = (self.prefix, std::mem::replace(&mut self.key, key));
-        self.prefix = prefix;
+    /// Starts changing the master password. The slow part needs no vault, so it can run on
+    /// another thread.
+    pub fn password_change(&self) -> PasswordChange {
+        PasswordChange(self.prefix)
+    }
+
+    /// Finishes changing the master password. Also replaces the data key, so nothing derived from
+    /// the old password opens later saves. A remembered key stops working and must be stored
+    /// again.
+    pub fn apply(&mut self, new: &NewPassword) -> Result<(), VaultError> {
+        let before = (
+            self.prefix,
+            std::mem::replace(&mut self.key, new.key.clone()),
+        );
+        self.prefix = new.prefix;
         if let Err(error) = self.save() {
             (self.prefix, self.key) = before;
             return Err(error);
@@ -169,6 +175,27 @@ impl Vault {
             File::open(folder)?.sync_all()?;
         }
         Ok(())
+    }
+}
+
+/// See [`Vault::password_change`].
+#[derive(Clone)]
+pub struct PasswordChange(Prefix);
+
+/// A password that was accepted, for [`Vault::apply`].
+pub struct NewPassword {
+    prefix: Prefix,
+    key: DataKey,
+}
+
+impl PasswordChange {
+    /// Checks both passwords. Slow on purpose.
+    pub fn prepare(&self, current: &Secret, new: &Secret) -> Result<NewPassword, VaultError> {
+        crypto::unwrap(&self.0, current)?;
+        check_strength(new)?;
+        let key = DataKey::generate()?;
+        let prefix = crypto::wrap(new, KdfSettings::read(&self.0), &key)?;
+        Ok(NewPassword { prefix, key })
     }
 }
 

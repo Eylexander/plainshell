@@ -2,7 +2,7 @@ use std::{fs, path::PathBuf, time::Instant};
 
 use super::{host, secret};
 use crate::{
-    Auth, Vault, VaultError,
+    Auth, Secret, Vault, VaultError,
     crypto::{KdfSettings, PREFIX_LEN},
 };
 
@@ -220,13 +220,18 @@ fn old_password_opens_neither_file_nor_backup_after_change() {
     let f = Fixture::new();
     let mut vault = f.create();
     let old_key = vault.data_key().clone();
+    let change = vault.password_change();
+    let (old, new) = (secret(PASSWORD), secret("a brand new one"));
+    let refused = |current: &Secret, new: &Secret| change.prepare(current, new).err().unwrap();
     assert!(matches!(
-        vault.change_password(&secret("wrong password"), &secret("a brand new one")),
-        Err(VaultError::WrongPassword)
+        refused(&secret("wrong password"), &new),
+        VaultError::WrongPassword
     ));
-    vault
-        .change_password(&secret(PASSWORD), &secret("a brand new one"))
-        .unwrap();
+    assert!(matches!(
+        refused(&old, &secret("short")),
+        VaultError::WeakPassword
+    ));
+    vault.apply(&change.prepare(&old, &new).unwrap()).unwrap();
     drop(vault);
 
     let backup = Fixture::new();

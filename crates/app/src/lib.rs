@@ -17,12 +17,16 @@ mod palette;
 mod run;
 pub mod session;
 pub mod settings;
+mod settings_page;
 mod sidebar;
 mod snippets;
 mod terminal;
 mod theme;
 mod ui;
 mod workspace;
+
+/// What the app is called. A working name.
+pub const NAME: &str = "TermiRust";
 
 /// The smallest window the interface is designed for.
 pub const MIN_WINDOW_SIZE: Size<Pixels> = Size {

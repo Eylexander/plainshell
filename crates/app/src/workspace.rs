@@ -1,6 +1,6 @@
 //! The main window: a sidebar next to the open tabs, or the page that covers them.
 
-use std::{path::PathBuf, pin::Pin, rc::Rc, sync::Arc, time::Duration};
+use std::{pin::Pin, rc::Rc, sync::Arc, time::Duration};
 
 use gpui_kit::{
     AnyElement, App, Context, Entity, EntityId, FocusHandle, Focusable, FutureExt, IntoElement,
@@ -22,14 +22,17 @@ use termirust_ssh::{DEFAULT_TIMEOUT, Identity, SignIn, Target, Zeroizing};
 use termirust_vault::{Auth, Contents, Host, HostId, KeyId, Secret, SnippetId, Vault, by_group};
 
 use crate::{
-    actions::{Palette, Snippets, WORKSPACE},
+    NAME,
+    actions::{LargerText, NormalText, Palette, SmallerText, Snippets, WORKSPACE},
     connection::SessionEvent,
+    device::Device,
     files::FilesView,
     host_form::{HostForm, HostFormEvent},
     keys_page::{KeysEvent, KeysPage},
     palette::Show,
     run::{RunEvent, RunPage, RunView},
-    settings::Settings,
+    settings::{NORMAL_TEXT, Settings},
+    settings_page::{SettingsEvent, SettingsPage, step_text},
     snippets::SnippetForm,
     terminal::TerminalView,
     ui,
@@ -43,8 +46,7 @@ type Lock = dyn Fn(&mut Window, &mut App);
 pub struct Workspace {
     pub(crate) vault: Vault,
     lock: Rc<Lock>,
-    /// Where files tabs start on this computer.
-    home: PathBuf,
+    device: Rc<dyn Device>,
     pub(crate) search: Entity<InputState>,
     /// The host in the sidebar that was clicked last, and the one under the pointer. Both show
     /// their buttons.
@@ -165,6 +167,10 @@ pub(crate) enum Page {
         _events: Subscription,
     },
     Run(RunPage),
+    Settings {
+        page: Entity<SettingsPage>,
+        _events: Subscription,
+    },
 }
 
 #[derive(Clone, Copy)]
@@ -184,6 +190,9 @@ pub(crate) enum Destination {
     ChooseHosts(SnippetId),
     /// Does something with the tab used last.
     Tab(TabCommand),
+    /// Makes the text in terminals larger or smaller, or `0` for the usual size.
+    Text(i8),
+    Settings,
     Lock,
 }
 
@@ -202,7 +211,7 @@ pub(crate) enum TabCommand {
 impl Workspace {
     pub fn new(
         vault: Vault,
-        home: PathBuf,
+        device: Rc<dyn Device>,
         lock: impl Fn(&mut Window, &mut App) + 'static,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -231,7 +240,7 @@ impl Workspace {
         Self {
             vault,
             lock: Rc::new(lock),
-            home,
+            device,
             search,
             selected: None,
             hovered: None,
@@ -315,6 +324,8 @@ impl Workspace {
                 self.focus_current(window, cx);
                 self.on_tab(command, window, cx);
             }
+            Destination::Text(by) => resize_text(by, window, cx),
+            Destination::Settings => self.open_settings(window, cx),
             Destination::Lock => match self.open_connections(cx) {
                 0 => self.lock_now(window, cx),
                 open => self.confirm(
@@ -366,7 +377,7 @@ impl Workspace {
         let open = self.open_connections(cx);
         if open > 0 && !window.has_active_dialog(cx) {
             self.confirm(
-                "Close TermiRust?",
+                format!("Close {NAME}?"),
                 self.losses(open, cx),
                 "Close",
                 |this, window, cx| this.close_window(window, cx),
@@ -400,7 +411,7 @@ impl Workspace {
                 (View::Terminal(view), events)
             }
             Kind::Files => {
-                let home = self.home.clone();
+                let home = self.device.home();
                 let view = cx.new(|cx| FilesView::new(name, target, home, window, cx));
                 let events = cx.subscribe_in(&view, window, |this, view, event, window, cx| {
                     this.on_session(view.entity_id(), None, event, window, cx);
@@ -748,6 +759,49 @@ impl Workspace {
         self.page = Page::Keys { page, _events };
     }
 
+    fn open_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let change = self.vault.password_change();
+        let remembered = self.is_remembered();
+        let page = cx.new(|cx| SettingsPage::new(change, remembered, window, cx));
+        let _events = cx.subscribe_in(&page, window, |this, page, event, window, cx| match event {
+            SettingsEvent::Remember(on) => {
+                let result = if *on {
+                    this.device.store(this.vault.data_key())
+                } else {
+                    this.device.forget()
+                };
+                if let Err(message) = result {
+                    window.push_notification(message, cx);
+                }
+                let remembered = this.is_remembered();
+                page.update(cx, |page, cx| page.set_remembered(remembered, cx));
+            }
+            SettingsEvent::Password(new) => {
+                let remembered = this.is_remembered();
+                let result = this.vault.apply(new);
+                // The key that this device remembers has changed too.
+                if result.is_ok()
+                    && remembered
+                    && let Err(message) = this.device.store(this.vault.data_key())
+                {
+                    window.push_notification(message, cx);
+                }
+                let result = result.map(|()| this.vault.password_change());
+                let remembered = this.is_remembered();
+                page.update(cx, |page, cx| {
+                    page.set_remembered(remembered, cx);
+                    page.password_changed(result, window, cx);
+                });
+            }
+        });
+        self.page = Page::Settings { page, _events };
+    }
+
+    /// Whether this device opens the vault without the password.
+    fn is_remembered(&self) -> bool {
+        self.device.recall().as_ref() == Some(self.vault.data_key())
+    }
+
     fn ask_to_delete_key(&mut self, id: KeyId, window: &mut Window, cx: &mut Context<Self>) {
         let contents = self.vault.contents();
         // Checked first, so nobody confirms something that cannot be done.
@@ -863,6 +917,7 @@ impl Render for Workspace {
             Page::Snippets { search, scroll, .. } => self.snippets_page(search, scroll, cx),
             Page::Snippet { form, .. } => form.clone().into_any_element(),
             Page::Run(page) => self.run_page(page, cx),
+            Page::Settings { page, .. } => page.clone().into_any_element(),
         };
         div()
             .key_context(WORKSPACE)
@@ -872,6 +927,9 @@ impl Render for Workspace {
             .on_action(cx.listener(|this, _: &Snippets, window, cx| {
                 this.open_palette(Show::Snippets, window, cx);
             }))
+            .on_action(|_: &LargerText, window, cx| resize_text(1, window, cx))
+            .on_action(|_: &SmallerText, window, cx| resize_text(-1, window, cx))
+            .on_action(|_: &NormalText, window, cx| resize_text(0, window, cx))
             .size_full()
             .flex()
             // Takes no space. Around everything it would take the keyboard with every click.
@@ -880,6 +938,14 @@ impl Render for Workspace {
             .text_color(cx.theme().foreground)
             .child(self.sidebar(cx))
             .child(div().flex_1().min_w_0().h_full().child(page))
+    }
+}
+
+/// `0` goes back to the usual size.
+fn resize_text(by: i8, window: &mut Window, cx: &mut App) {
+    match by {
+        0 => Settings::change_in(window, cx, |s| s.text_size = NORMAL_TEXT),
+        by => step_text(by, window, cx),
     }
 }
 

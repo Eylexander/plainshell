@@ -6,4 +6,5 @@ mod lines;
 mod mouse;
 mod view;
 
+pub use grid::{FONT, color};
 pub use view::TerminalView;

@@ -11,7 +11,7 @@ use gpui_kit::{
 use termirust_vault::Vault;
 
 use crate::{
-    actions::CloseWindow, device::Device, gate::Gate, settings::Settings, theme,
+    NAME, actions::CloseWindow, device::Device, gate::Gate, settings::Settings, theme,
     workspace::Workspace,
 };
 
@@ -96,12 +96,13 @@ impl Session {
             window.push_notification(message, cx);
         }
 
-        let home = self.device.home();
+        let device = self.device.clone();
         let session = cx.weak_entity();
         let lock = move |window: &mut Window, cx: &mut gpui_kit::App| {
             let _ = session.update(cx, |this, cx| this.lock(window, cx));
         };
-        self.screen = Screen::Unlocked(cx.new(|cx| Workspace::new(vault, home, lock, window, cx)));
+        self.screen =
+            Screen::Unlocked(cx.new(|cx| Workspace::new(vault, device, lock, window, cx)));
         cx.notify();
     }
 
@@ -128,7 +129,7 @@ impl Render for Session {
             }))
             .child(
                 TitleBar::new()
-                    .child(div().text_sm().child("TermiRust"))
+                    .child(div().text_sm().child(NAME))
                     // Only Linux needs this. The others ask the window by themselves.
                     .on_close_window(|_, window, cx| {
                         window.dispatch_action(Box::new(CloseWindow), cx);

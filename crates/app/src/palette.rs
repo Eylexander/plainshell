@@ -17,7 +17,10 @@ use gpui_kit::{
 use termirust_vault::{Host, Snippet, SnippetId, search_snippets};
 
 use crate::{
-    actions::{Close, Find, NextTab, OpenFiles, OpenTerminal, PreviousTab, SplitDown, SplitRight},
+    actions::{
+        Close, Find, LargerText, NextTab, NormalText, OpenFiles, OpenTerminal, PreviousTab,
+        SmallerText, SplitDown, SplitRight,
+    },
     snippets::first_line,
     ui,
     workspace::{Destination, Page, TabCommand, View, Workspace},
@@ -85,6 +88,13 @@ impl Entry {
         Self {
             action: Some(Box::new(action)),
             ..Self::new(label, icon, Destination::Tab(to))
+        }
+    }
+
+    fn text(label: &'static str, icon: IconName, action: impl Action, by: i8) -> Self {
+        Self {
+            action: Some(Box::new(action)),
+            ..Self::new(label, icon, Destination::Text(by))
         }
     }
 
@@ -374,6 +384,7 @@ impl Workspace {
             Entry::new("New snippet", IconName::Plus, Destination::NewSnippet),
             Entry::new("Snippets", IconName::Code, Destination::Snippets),
             Entry::new("Keys", IconName::KeyRound, Destination::Keys),
+            Entry::new("Settings", IconName::Settings, Destination::Settings),
             Entry::new("Lock", IconName::Lock, Destination::Lock),
         ]);
         if self.current_terminal().is_some() {
@@ -393,6 +404,9 @@ impl Workspace {
                     To::SplitDown,
                 ),
                 Entry::tab("Open files", IconName::Folder, OpenFiles, To::OpenFiles),
+                Entry::text("Larger text", IconName::Plus, LargerText, 1),
+                Entry::text("Smaller text", IconName::Minus, SmallerText, -1),
+                Entry::text("Normal text size", IconName::Type, NormalText, 0),
             ]);
         }
         if matches!(self.current_view(), Some(View::Files(_))) {

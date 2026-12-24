@@ -5,7 +5,7 @@ use std::rc::Rc;
 
 use gpui_kit::{AppContext, TitlebarOptions, WindowOptions, application, component::TitleBar};
 use termirust::{
-    MIN_WINDOW_SIZE,
+    MIN_WINDOW_SIZE, NAME,
     device::{ThisDevice, vault_path},
     icons::Icons,
     session::Session,
@@ -14,9 +14,7 @@ use termirust::{
 
 fn main() {
     let Some(path) = vault_path() else {
-        eprintln!(
-            "TermiRust could not find your data folder. Set TERMIRUST_DATA_DIR to choose one."
-        );
+        eprintln!("{NAME} could not find your data folder. Set TERMIRUST_DATA_DIR to choose one.");
         std::process::exit(1);
     };
     application().with_assets(Icons).run(move |cx| {
@@ -27,7 +25,7 @@ fn main() {
             window_bounds: Some(Settings::window_bounds(cx)),
             window_min_size: Some(MIN_WINDOW_SIZE),
             titlebar: Some(TitlebarOptions {
-                title: Some("TermiRust".into()),
+                title: Some(NAME.into()),
                 ..TitleBar::title_bar_options()
             }),
             ..TitleBar::window_options()
@@ -42,7 +40,7 @@ fn main() {
         cx.spawn(async move |_| {
             // Without a window there is nothing to interact with, so never keep running.
             if let Err(error) = window.await {
-                eprintln!("TermiRust could not open its window: {error:#}");
+                eprintln!("{NAME} could not open its window: {error:#}");
                 std::process::exit(1);
             }
         })

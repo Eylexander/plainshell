@@ -28,7 +28,10 @@ actions!(
         ToggleHidden,
         Palette,
         Snippets,
-        CloseWindow
+        CloseWindow,
+        LargerText,
+        SmallerText,
+        NormalText
     ]
 );
 
@@ -75,6 +78,11 @@ pub fn init(cx: &mut App) {
         KeyBinding::new(pick("cmd-w", "ctrl-shift-w"), Close, session),
         KeyBinding::new(pick("cmd-d", "ctrl-shift-e"), SplitRight, session),
         KeyBinding::new(pick("cmd-shift-d", "ctrl-shift-o"), SplitDown, session),
+        // By the characters on the keys, because their places differ between keyboards.
+        KeyBinding::new(pick("cmd-=", "ctrl-="), LargerText, session),
+        KeyBinding::new(pick("cmd-+", "ctrl-+"), LargerText, session),
+        KeyBinding::new(pick("cmd--", "ctrl--"), SmallerText, session),
+        KeyBinding::new(pick("cmd-0", "ctrl-0"), NormalText, session),
         KeyBinding::new("ctrl-tab", NextTab, session),
         KeyBinding::new("ctrl-shift-tab", PreviousTab, session),
         KeyBinding::new("shift-pageup", PageUp, terminal),

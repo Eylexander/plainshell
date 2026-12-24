@@ -19,6 +19,7 @@ icon_assets!(
         Lock,
         Server,
         TextCursorInput,
+        Type,
         Upload
     ]
 );

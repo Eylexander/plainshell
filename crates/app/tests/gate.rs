@@ -93,12 +93,11 @@ async fn outdated_remembered_key_falls_back_to_password(cx: &mut TestAppContext)
     let mut h = Harness::start(cx, |path, store| {
         let mut vault = Vault::create(path, &Secret::new("first password".into())).unwrap();
         termirust::device::Device::store(store, vault.data_key()).unwrap();
-        vault
-            .change_password(
-                &Secret::new("first password".into()),
-                &Secret::new(PASSWORD.into()),
-            )
-            .unwrap();
+        let new = vault.password_change().prepare(
+            &Secret::new("first password".into()),
+            &Secret::new(PASSWORD.into()),
+        );
+        vault.apply(&new.unwrap()).unwrap();
     })
     .await;
     h.settle();

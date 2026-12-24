@@ -1,8 +1,8 @@
 //! Small pieces shared by several screens.
 
 use gpui_kit::{
-    AnyElement, App, ClickEvent, IntoElement, Role, ScrollHandle, SharedString, TestSupportExt,
-    Window,
+    AnyElement, App, ClickEvent, IntoElement, Pixels, Role, ScrollHandle, SharedString,
+    TestSupportExt, Window,
     component::{
         ActiveTheme, IconName, Sizable, StyledExt,
         button::{Button, ButtonVariants},
@@ -14,6 +14,8 @@ use gpui_kit::{
 };
 use termirust_vault::Host;
 
+const PAGE_WIDTH: Pixels = px(560.);
+
 /// A page whose fields scroll while its actions stay in reach at the bottom.
 pub fn page(
     scroll: &ScrollHandle,
@@ -21,33 +23,45 @@ pub fn page(
     actions: impl IntoElement,
     cx: &App,
 ) -> AnyElement {
-    let width = px(560.);
     div()
         .v_flex()
         .size_full()
-        .child(
-            div()
-                .relative()
-                .flex_1()
-                .min_h_0()
-                .child(
-                    div()
-                        .id("page")
-                        .test_support()
-                        .size_full()
-                        .overflow_y_scroll()
-                        .track_scroll(scroll)
-                        .child(div().w_full().max_w(width).p_6().child(fields)),
-                )
-                .vertical_scrollbar(scroll),
-        )
+        .child(plain_page(scroll, fields))
         .child(
             div()
                 .flex_none()
                 .border_t_1()
                 .border_color(cx.theme().border)
-                .child(div().w_full().max_w(width).px_6().py_3().child(actions)),
+                .child(
+                    div()
+                        .w_full()
+                        .max_w(PAGE_WIDTH)
+                        .px_6()
+                        .py_3()
+                        .child(actions),
+                ),
         )
+        .into_any_element()
+}
+
+/// A page without actions.
+pub fn plain_page(scroll: &ScrollHandle, fields: impl IntoElement) -> AnyElement {
+    div()
+        .relative()
+        .flex_1()
+        .w_full()
+        .h_full()
+        .min_h_0()
+        .child(
+            div()
+                .id("page")
+                .test_support()
+                .size_full()
+                .overflow_y_scroll()
+                .track_scroll(scroll)
+                .child(div().w_full().max_w(PAGE_WIDTH).p_6().child(fields)),
+        )
+        .vertical_scrollbar(scroll)
         .into_any_element()
 }
 

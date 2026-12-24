@@ -619,5 +619,8 @@ pub mod shortcut {
     pub const PASTE: &str = if MAC { "cmd-v" } else { "ctrl-shift-v" };
     pub const FIND: &str = if MAC { "cmd-f" } else { "ctrl-shift-f" };
     pub const PALETTE: &str = if MAC { "cmd-shift-p" } else { "ctrl-shift-p" };
+    pub const LARGER: &str = if MAC { "cmd-+" } else { "ctrl-+" };
+    pub const SMALLER: &str = if MAC { "cmd--" } else { "ctrl--" };
+    pub const NORMAL: &str = if MAC { "cmd-0" } else { "ctrl-0" };
     pub const SPLIT_RIGHT: &str = if MAC { "cmd-d" } else { "ctrl-shift-e" };
 }
