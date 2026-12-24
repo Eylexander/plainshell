@@ -6,7 +6,7 @@
 
 **Architecture:** `crates/ssh` gains a `files` module: one connection with one SFTP channel for browsing and one for transfers, so a long transfer does not delay browsing. Work runs on the existing Tokio threads; the app awaits results. In `crates/app` the connecting, identity and sign-in screens move out of the terminal view into a shared `Connection`, which the new files tab uses too. Terminals and files share the `DockArea`.
 
-**Tech Stack:** `russh-sftp` 4.0.0, `tempfile` 3, `trash` 5, GPUI Kit's `DataTable`
+**Tech Stack:** `russh-sftp` 4.0.0, `tempfile` 3, GPUI Kit's `DataTable`
 
 **Spec:** `docs/superpowers/specs/2026-12-24-termirust-design.md`
 
@@ -28,7 +28,7 @@
 - **Queue:** per tab, one transfer at a time, in order. It survives a dropped connection; Retry works after reconnecting and skips the files that already arrived.
 - **Replacing** asks once per upload or download and names what exists. A replaced server file keeps its permissions, and a symbolic link stays a link: its target is replaced.
 - **Folders** copy with everything in them. One file that fails does not stop the rest; the row then lists what is missing. Links to folders and special files are skipped and listed.
-- **Deleting** on this computer moves to the recycle bin. On the server it is permanent, and the question says so. Links are removed, never what they point to.
+- **Deleting** is permanent on both sides, and the question says so and names the side. The recycle bin would need `unsafe` code or the `trash` library, whose author stopped maintaining it in December 2026. Links are removed, never what they point to.
 - **Hidden files** are not shown at first; the line below the list always says how many there are.
 - **Closing** a tab, the window or the vault asks first while something is connected or being copied.
 
@@ -57,12 +57,12 @@
 - `open_files(Target) -> (Files, Receiver<Event>)`; `Files` is a cheap clone, and dropping the last one ends the connection
 - `RemotePath`: `root()`, `typed(&str)`, `join(&str)`, `parent() -> Option<RemotePath>`, `name() -> String`, `Display`
 - `Entry<P> { path: P, name: String, kind: Kind, size: Option<u64>, modified: Option<SystemTime>, hidden: bool }`; `Kind::{Folder, File, FolderLink, Other}`
-- `Files::{home, resolve, list, create_folder, rename, delete}`, async, usable from any executor
+- `Files::{home, resolve, list, existing, create_folder, rename, delete}`, async, usable from any executor
 - `FileError::{NotFound, Denied, Exists, Lost, TimedOut, BadName, Full, Other(String)}`
 
-- [ ] Test server: an in-memory file system behind an `sftp` subsystem, with links, refused paths, a way to hold reads and writes, and odd names.
-- [ ] Failing tests: the home folder is listed with kinds, sizes and dates; links to folders and files are told apart, broken links included; control characters never reach `name`; rename refuses an existing name; delete removes a folder with its contents and only the link of a link; a refused folder gives `Denied`; a server without SFTP gives `Error::NoFiles`; a cut connection gives `Ended(Err(Lost))` and pending work ends.
-- [ ] Implement; tests pass; commit.
+- [x] Test server: an in-memory file system behind an `sftp` subsystem, with links, refused paths, a way to hold reads and writes, and odd names.
+- [x] Failing tests: the home folder is listed with kinds, sizes and dates; links to folders and files are told apart, broken links included; control characters never reach `name`; rename refuses an existing name; delete removes a folder with its contents and only the link of a link; a refused folder gives `Denied`; a server without SFTP gives `Error::NoFiles`; a cut connection gives `Ended(Err(Lost))` and pending work ends.
+- [x] Implement; tests pass; commit.
 
 ### Task 2: This computer
 
@@ -70,8 +70,8 @@
 
 **Produces:** `local::{home() -> PathBuf, parent(&Path) -> Option<PathBuf>, list(PathBuf), create_folder(PathBuf), rename(PathBuf, String)}`; `usable_name(&str) -> bool`. On Windows the empty path lists the drives and is the parent of each.
 
-- [ ] Failing tests: listing with kinds and sizes; parents up to the drives or `/`; rename and create refuse an existing name; `usable_name` refuses separators, `..`, control characters, and on Windows `:`, reserved names, and a trailing dot or space.
-- [ ] Implement; tests pass; commit.
+- [x] Failing tests: listing with kinds and sizes; parents up to the drives or `/`; rename and create refuse an existing name; `usable_name` refuses separators, `..`, control characters, and on Windows `:`, reserved names, and a trailing dot or space.
+- [x] Implement; tests pass; commit.
 
 ### Task 3: Transfers
 
@@ -82,10 +82,9 @@
 - `Files::transfer(&self, Copy, replace: bool, done: Arrived) -> Transfer`; `Arrived` is a cheap clone that remembers what is finished, for Retry
 - `Transfer::next(&mut self) -> Option<Progress>`; `Transfer::finish(self) -> Result<Vec<Problem>, FileError>`; dropping a `Transfer` cancels it
 - `Progress { bytes, total_bytes, files, total_files }`; `Problem { name: String, reason: String }`
-- `Files::exists(&RemotePath)`, `local::exists`
 
-- [ ] Failing tests: files of 0 bytes, 1 byte and 5 MB arrive unchanged both ways; folders with empty folders inside; progress ends at the total; an existing target gives `Exists` without `replace`; a replaced server file keeps its mode and a link stays a link; replacing works without the `posix-rename` extension; cancelling and a cut connection leave no temporary file and no target; a refused file in a folder is a `Problem` and the rest arrives; retrying copies only what is missing; each line of the Review Focus that names this task.
-- [ ] Implement; tests pass; commit.
+- [x] Failing tests: files of 0 bytes, 1 byte and 5 MB arrive unchanged both ways; folders with empty folders inside; progress ends at the total; an existing target gives `Exists` without `replace`; a replaced server file keeps its mode and a link stays a link; replacing works without the `posix-rename` extension; cancelling and a cut connection leave no temporary file and no target; a refused file in a folder is a `Problem` and the rest arrives; retrying copies only what is missing; each line of the Review Focus that names this task.
+- [x] Implement; tests pass; commit.
 
 ### Task 4: Shared connection screens
 

@@ -1,8 +1,11 @@
 //! A small SSH server for tests, running in this process on its own threads.
 #![allow(dead_code)] // Each test file uses a different part of this.
 
+pub mod sftp;
+
 use std::{
     borrow::Cow,
+    collections::HashMap,
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst},
@@ -22,6 +25,8 @@ use tokio::{
     sync::Notify,
 };
 
+use sftp::{Disk, Sftp};
+
 pub const USER: &str = "admin";
 
 /// What the server accepts. Methods left at `None` are not offered.
@@ -35,6 +40,9 @@ pub struct Rules {
     pub two_steps: bool,
     pub host_keys: Vec<PrivateKey>,
     pub banner: Option<&'static str>,
+    pub no_files: bool,
+    /// How many channels a connection can have, if there is a limit.
+    pub max_channels: Option<usize>,
 }
 
 impl Rules {
@@ -61,6 +69,7 @@ struct Shared {
     log: Mutex<Vec<String>>,
     open: AtomicUsize,
     cut: Notify,
+    disk: Arc<Disk>,
 }
 
 pub struct TestServer {
@@ -103,6 +112,7 @@ impl TestServer {
             log: Default::default(),
             open: AtomicUsize::new(0),
             cut: Notify::new(),
+            disk: Default::default(),
         });
         runtime.spawn(accept(listener, shared.clone()));
         Self {
@@ -135,6 +145,11 @@ impl TestServer {
 
     pub fn open_connections(&self) -> usize {
         self.shared.open.load(SeqCst)
+    }
+
+    /// The files it serves.
+    pub fn disk(&self) -> &Disk {
+        &self.shared.disk
     }
 
     /// Breaks every connection without a goodbye.
@@ -178,6 +193,8 @@ async fn accept(listener: TcpListener, shared: Arc<Shared>) {
             let handler = Handler {
                 shared: shared.clone(),
                 asked: false,
+                channels: HashMap::new(),
+                opened: 0,
             };
             tokio::spawn(async move {
                 if let Ok(session) = server::run_stream(config, far, handler).await {
@@ -196,6 +213,9 @@ async fn accept(listener: TcpListener, shared: Arc<Shared>) {
 struct Handler {
     shared: Arc<Shared>,
     asked: bool,
+    /// Open, but not used for anything yet.
+    channels: HashMap<ChannelId, Channel<server::Msg>>,
+    opened: usize,
 }
 
 impl Handler {
@@ -284,8 +304,20 @@ impl server::Handler for Handler {
         reply: server::ChannelOpenHandle,
         _: &mut Session,
     ) -> Result<(), Self::Error> {
+        if self
+            .shared
+            .rules
+            .max_channels
+            .is_some_and(|max| self.opened >= max)
+        {
+            reply
+                .reject(russh::ChannelOpenFailure::ResourceShortage)
+                .await;
+            return Ok(());
+        }
+        self.opened += 1;
         reply.accept().await;
-        tokio::spawn(shell(channel, self.shared.clone()));
+        self.channels.insert(channel.id(), channel);
         Ok(())
     }
 
@@ -309,7 +341,28 @@ impl server::Handler for Handler {
         channel: ChannelId,
         session: &mut Session,
     ) -> Result<(), Self::Error> {
+        if let Some(channel) = self.channels.remove(&channel) {
+            tokio::spawn(shell(channel, self.shared.clone()));
+        }
         session.channel_success(channel)
+    }
+
+    async fn subsystem_request(
+        &mut self,
+        channel: ChannelId,
+        name: &str,
+        session: &mut Session,
+    ) -> Result<(), Self::Error> {
+        self.note(format!("subsystem {name}"));
+        if name != "sftp" || self.shared.rules.no_files {
+            return session.channel_failure(channel);
+        }
+        session.channel_success(channel)?;
+        if let Some(channel) = self.channels.remove(&channel) {
+            let handler = Sftp::new(self.shared.disk.clone());
+            russh_sftp::server::run(channel.into_stream(), handler).await;
+        }
+        Ok(())
     }
 
     async fn window_change_request(

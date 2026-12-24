@@ -1,30 +1,16 @@
 //! An interactive shell on a server.
 
-use std::{sync::LazyLock, time::Duration};
-
 use async_channel::{Receiver, Sender};
 use russh::{ChannelMsg, ChannelWriteHalf, client::Msg};
-use tokio::{
-    runtime::{Builder, Runtime},
-    sync::watch,
-    time::{sleep_until, timeout},
-};
+use tokio::{sync::watch, time::sleep_until};
 
 use crate::{
-    Error, Event, Output, SignIn, Target,
-    auth::Auth,
-    connect::{Asker, Notes, Stop, connect},
+    Error, Event, Output, Target,
+    connect::{Asker, Link, supervise},
 };
 
-/// Connections run on their own threads, away from the interface.
-static RUNTIME: LazyLock<Runtime> = LazyLock::new(|| {
-    Builder::new_multi_thread()
-        .worker_threads(4)
-        .thread_name("ssh")
-        .enable_all()
-        .build()
-        .expect("the system can start threads")
-});
+/// Decides how much output is still on its way when the user presses Ctrl+C.
+const WINDOW_BYTES: u32 = 256 * 1024;
 
 /// A server can ask for replies faster than it reads them.
 const MAX_WAITING_REPLIES: usize = 1024;
@@ -79,54 +65,31 @@ pub fn open_shell<O: Output>(
 ) -> (Shell, Receiver<Event>) {
     let (input, received) = async_channel::unbounded();
     let (events, happened) = async_channel::unbounded();
-    let (running, wanted) = Stop::new();
+    let output = output(Replier(input.clone()));
+    let running = supervise(events, |asker| {
+        run(target, (cols, rows), output, received, asker)
+    });
     let shell = Shell {
         input,
         _running: running,
     };
-    let output = output(shell.replier());
-
-    RUNTIME.spawn(async move {
-        // Dropped when this task ends for any reason, which stops everything it started.
-        let (_guard, stop) = Stop::new();
-        let asker = Asker {
-            events: events.clone(),
-            stop,
-        };
-        let running = run(target, (cols, rows), output, received, &asker);
-        tokio::select! {
-            result = running => { let _ = events.send(Event::Ended(result)).await; }
-            () = wanted.stopped() => {}
-        }
-    });
     (shell, happened)
 }
 
 async fn run(
-    mut target: Target,
+    target: Target,
     (cols, rows): (u16, u16),
     mut output: impl Output,
     input: Receiver<Input>,
-    asker: &Asker,
+    asker: Asker,
 ) -> Result<(), Error> {
-    let notes = Notes::default();
-    let mut handle = connect(&target, asker, notes.clone()).await?;
-    let how = std::mem::replace(&mut target.sign_in, SignIn::Interactive);
+    let mut link = Link::open(target, &asker, WINDOW_BYTES).await?;
+    let banner = link.take_banner();
+    if !banner.is_empty() {
+        output.write(banner.replace('\n', "\r\n").as_bytes());
+    }
     let result = async {
-        Auth {
-            handle: &mut handle,
-            username: &target.username,
-            asker,
-        }
-        .sign_in(how)
-        .await?;
-
-        let banner = notes.take_banner();
-        if !banner.is_empty() {
-            output.write(banner.replace('\n', "\r\n").as_bytes());
-        }
-
-        let channel = handle.channel_open_session().await?;
+        let channel = link.handle.channel_open_session().await?;
         channel
             .request_pty(true, "xterm-256color", cols.into(), rows.into(), 0, 0, &[])
             .await?;
@@ -175,14 +138,10 @@ async fn run(
     }
     .await;
 
-    if result == Err(Error::Lost) {
-        // The reason the server gave arrives just after the connection closes.
-        let _ = timeout(Duration::from_millis(500), &mut handle).await;
-        if let Some(message) = notes.goodbye() {
-            return Err(Error::ClosedByServer(message));
-        }
+    match result {
+        Ok(()) => Ok(()),
+        Err(error) => Err(link.explain(error).await),
     }
-    result
 }
 
 /// Ends when the connection does.

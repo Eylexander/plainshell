@@ -4,7 +4,7 @@ use std::{
     borrow::Cow,
     io,
     pin::Pin,
-    sync::{Arc, Mutex, PoisonError},
+    sync::{Arc, LazyLock, Mutex, PoisonError},
     task::{Context, Poll},
     time::{Duration, Instant},
 };
@@ -18,18 +18,27 @@ use russh::{
 use tokio::{
     io::{AsyncRead, AsyncWrite, ReadBuf},
     net::TcpStream,
+    runtime::{Builder, Runtime},
     sync::{oneshot, watch},
     time::timeout,
 };
 use zeroize::Zeroizing;
 
-use crate::Error;
+use crate::{Error, auth::Auth};
 
 pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(15);
 
-/// Decides how much output is still on its way when the user presses Ctrl+C.
-const WINDOW_BYTES: u32 = 256 * 1024;
 const KEEPALIVE: Duration = Duration::from_secs(30);
+
+/// Connections run on their own threads, away from the interface.
+pub(crate) static RUNTIME: LazyLock<Runtime> = LazyLock::new(|| {
+    Builder::new_multi_thread()
+        .worker_threads(4)
+        .thread_name("ssh")
+        .enable_all()
+        .build()
+        .expect("the system can start threads")
+});
 
 /// A server and how to sign in to it.
 pub struct Target {
@@ -140,6 +149,76 @@ impl Asker {
     }
 }
 
+/// Runs a connection until it ends by itself, or until the returned sender is dropped.
+pub(crate) fn supervise<F>(
+    events: Sender<Event>,
+    work: impl FnOnce(Asker) -> F,
+) -> watch::Sender<()>
+where
+    F: Future<Output = Result<(), Error>> + Send + 'static,
+{
+    let (running, wanted) = Stop::new();
+    // Dropped when the task ends for any reason, which stops everything it started.
+    let (guard, stop) = Stop::new();
+    let work = work(Asker {
+        events: events.clone(),
+        stop,
+    });
+    RUNTIME.spawn(async move {
+        let _guard = guard;
+        tokio::select! {
+            result = work => { let _ = events.send(Event::Ended(result)).await; }
+            () = wanted.stopped() => {}
+        }
+    });
+    running
+}
+
+/// A connection that is signed in.
+pub(crate) struct Link {
+    pub handle: Handle<Client>,
+    notes: Notes,
+}
+
+impl Link {
+    /// `window` is how much a server can send before it has to wait for this side.
+    pub async fn open(mut target: Target, asker: &Asker, window: u32) -> Result<Self, Error> {
+        let notes = Notes::default();
+        let handle = connect(&target, asker, notes.clone(), window).await?;
+        let mut link = Self { handle, notes };
+        let how = std::mem::replace(&mut target.sign_in, SignIn::Interactive);
+        let auth = Auth {
+            handle: &mut link.handle,
+            username: &target.username,
+            asker,
+        };
+        match auth.sign_in(how).await {
+            Ok(()) => Ok(link),
+            Err(error) => Err(link.explain(error).await),
+        }
+    }
+
+    /// The text shown before signing in.
+    pub fn take_banner(&self) -> String {
+        std::mem::take(&mut self.notes.lock().0)
+    }
+
+    /// Adds the reason the server gave, if there is one.
+    pub async fn explain(&mut self, error: Error) -> Error {
+        if error != Error::Lost {
+            return error;
+        }
+        // It arrives just after the connection closes.
+        let _ = timeout(Duration::from_millis(500), &mut self.handle).await;
+        self.goodbye().unwrap_or(error)
+    }
+
+    pub fn goodbye(&self) -> Option<Error> {
+        let message = self.notes.lock().1.clone();
+        message.map(Error::ClosedByServer)
+    }
+}
+
 pub(crate) struct Client {
     asker: Asker,
     known: Option<Identity>,
@@ -150,16 +229,9 @@ pub(crate) struct Client {
 
 /// What the server said outside the terminal.
 #[derive(Clone, Default)]
-pub(crate) struct Notes(Arc<Mutex<(String, Option<String>)>>);
+struct Notes(Arc<Mutex<(String, Option<String>)>>);
 
 impl Notes {
-    /// The text shown before signing in.
-    pub fn take_banner(&self) -> String {
-        std::mem::take(&mut self.lock().0)
-    }
-    pub fn goodbye(&self) -> Option<String> {
-        self.lock().1.clone()
-    }
     fn lock(&self) -> std::sync::MutexGuard<'_, (String, Option<String>)> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -227,10 +299,11 @@ pub(crate) fn printable(text: &str) -> String {
 }
 
 /// Reaches the server and has its identity checked. Nothing about the user is sent.
-pub(crate) async fn connect(
+async fn connect(
     target: &Target,
     asker: &Asker,
     notes: Notes,
+    window: u32,
 ) -> Result<Handle<Client>, Error> {
     let stream = reach(target).await?;
     let _ = stream.set_nodelay(true);
@@ -240,7 +313,7 @@ pub(crate) async fn connect(
     };
 
     let mut config = client::Config::default();
-    config.window_size = WINDOW_BYTES;
+    config.window_size = window;
     config.keepalive_interval = Some(KEEPALIVE);
     config.preferred = preferred(target.known.as_ref());
     let (answered, waiting) = watch::channel(false);

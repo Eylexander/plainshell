@@ -38,11 +38,14 @@ russh = { version = "=0.67.1", default-features = false, features = [
     "key-encryption",
     "key-rsa",
 ] }
+russh-sftp = { version = "4.0.0", features = ["raw-string"] }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 tempfile = "3.27.0"
 thiserror = "2.0.24"
 tokio = { version = "1.53.0", features = [
+    "fs",
+    "io-util",
     "macros",
     "net",
     "rt-multi-thread",

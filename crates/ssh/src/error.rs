@@ -32,6 +32,8 @@ pub enum Error {
     },
     #[error("The server did not open a terminal.")]
     NoShell,
+    #[error("The server does not offer file transfer.")]
+    NoFiles,
     #[error("The connection was lost.")]
     Lost,
     #[error("The server closed the connection: {0}")]
