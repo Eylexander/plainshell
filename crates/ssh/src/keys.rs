@@ -1,0 +1,91 @@
+//! Reading private keys that the user imports.
+
+use russh::keys::{Error, HashAlg, PrivateKey, decode_secret_key};
+use zeroize::Zeroizing;
+
+/// What to show about a private key.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KeyInfo {
+    /// The name OpenSSH uses, such as `ssh-ed25519`.
+    pub algorithm: String,
+    /// In the form `ssh-keygen -l` prints, such as `SHA256:...`.
+    pub fingerprint: String,
+}
+
+/// Messages are shown to the user as they are.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum KeyError {
+    #[error("This key is protected by a passphrase.")]
+    NeedsPassphrase,
+    #[error("That passphrase does not open this key.")]
+    WrongPassphrase,
+    #[error(
+        "This key uses an outdated encryption format. Convert it with: ssh-keygen -p -f <key file>"
+    )]
+    OutdatedEncryption,
+    #[error("This is not a private key the app can read.")]
+    NotAPrivateKey,
+}
+
+/// Checks that a private key can be read, and describes it.
+pub fn inspect(private: &str, passphrase: Option<&str>) -> Result<KeyInfo, KeyError> {
+    let key = read(private, passphrase)?;
+    Ok(KeyInfo {
+        algorithm: key.algorithm().to_string(),
+        fingerprint: key.fingerprint(HashAlg::Sha256).to_string(),
+    })
+}
+
+pub(crate) fn read(private: &str, passphrase: Option<&str>) -> Result<PrivateKey, KeyError> {
+    // Pasting often adds spaces around lines, which the parser would reject.
+    let mut text = Zeroizing::new(String::with_capacity(private.len() + 1));
+    for line in private.trim().lines() {
+        text.push_str(line.trim());
+        text.push('\n');
+    }
+
+    match encryption(&text) {
+        Encryption::None => match decode_secret_key(&text, None) {
+            Err(Error::KeyIsEncrypted) => {}
+            result => return result.map_err(|_| KeyError::NotAPrivateKey),
+        },
+        Encryption::Readable => {}
+        Encryption::Outdated => return Err(KeyError::OutdatedEncryption),
+    }
+    match passphrase {
+        None | Some("") => Err(KeyError::NeedsPassphrase),
+        Some(passphrase) => {
+            decode_secret_key(&text, Some(passphrase)).map_err(|_| KeyError::WrongPassphrase)
+        }
+    }
+}
+
+enum Encryption {
+    /// None that the header mentions. OpenSSH keys only say so inside the encoded part.
+    None,
+    Readable,
+    Outdated,
+}
+
+/// The parser reports most encrypted keys like any other unreadable text, so check the header.
+fn encryption(text: &str) -> Encryption {
+    let has = |wanted: &str| text.lines().any(|line| line.starts_with(wanted));
+    if text.starts_with("PuTTY-User-Key-File-") {
+        if has("Encryption: none") {
+            Encryption::None
+        } else {
+            Encryption::Readable
+        }
+    } else if has("-----BEGIN ENCRYPTED PRIVATE KEY-----") {
+        Encryption::Readable
+    } else if has("Proc-Type: 4,ENCRYPTED") {
+        // Of this old format, the parser only knows RSA with one cipher.
+        if has("-----BEGIN RSA PRIVATE KEY-----") && has("DEK-Info: AES-128-CBC,") {
+            Encryption::Readable
+        } else {
+            Encryption::Outdated
+        }
+    } else {
+        Encryption::None
+    }
+}

@@ -1,0 +1,119 @@
+//! Reads keys made by the real `ssh-keygen`, so no private key is ever committed.
+
+use std::{fs, process::Command};
+
+use termirust_ssh::keys::{KeyError, KeyInfo, inspect};
+
+struct Generated {
+    private: String,
+    public: String,
+    fingerprint: String,
+}
+
+fn generate(args: &[&str], passphrase: &str) -> Generated {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("key");
+    let output = Command::new("ssh-keygen")
+        .args(["-q", "-C", "test", "-N", passphrase, "-f"])
+        .arg(&path)
+        .args(args)
+        .output()
+        .expect("ssh-keygen is installed");
+    assert!(output.status.success(), "{output:?}");
+
+    let public_path = path.with_extension("pub");
+    let listed = Command::new("ssh-keygen")
+        .arg("-lf")
+        .arg(&public_path)
+        .output()
+        .unwrap();
+    let listed = String::from_utf8(listed.stdout).unwrap();
+    Generated {
+        private: fs::read_to_string(&path).unwrap(),
+        public: fs::read_to_string(public_path).unwrap(),
+        fingerprint: listed.split_whitespace().nth(1).unwrap().into(),
+    }
+}
+
+fn ed25519(passphrase: &str) -> Generated {
+    generate(&["-t", "ed25519"], passphrase)
+}
+
+#[test]
+fn reads_every_common_format() {
+    let ecdsa = ["-t", "ecdsa", "-b", "256"];
+    let rsa = ["-t", "rsa", "-b", "2048"];
+    let cases: [(&[&str], &[&str], &str); 6] = [
+        (&["-t", "ed25519"], &[], "ssh-ed25519"),
+        (&ecdsa, &[], "ecdsa-sha2-nistp256"),
+        (&ecdsa, &["-m", "PKCS8"], "ecdsa-sha2-nistp256"),
+        (&rsa, &[], "ssh-rsa"),
+        (&rsa, &["-m", "PEM"], "ssh-rsa"),
+        (&rsa, &["-m", "PKCS8"], "ssh-rsa"),
+    ];
+    for (kind, format, algorithm) in cases {
+        for passphrase in ["", "open sesame"] {
+            let args = [kind, format].concat();
+            let key = generate(&args, passphrase);
+            let expected = KeyInfo {
+                algorithm: algorithm.into(),
+                fingerprint: key.fingerprint,
+            };
+            assert_eq!(
+                inspect(&key.private, Some(passphrase)),
+                Ok(expected),
+                "{args:?} with passphrase {passphrase:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn encrypted_key_asks_for_its_passphrase() {
+    let key = ed25519("open sesame");
+    assert_eq!(inspect(&key.private, None), Err(KeyError::NeedsPassphrase));
+    assert_eq!(
+        inspect(&key.private, Some("")),
+        Err(KeyError::NeedsPassphrase)
+    );
+    assert_eq!(
+        inspect(&key.private, Some("wrong")),
+        Err(KeyError::WrongPassphrase)
+    );
+}
+
+#[test]
+fn outdated_encryption_is_not_blamed_on_the_passphrase() {
+    let args = ["-t", "ecdsa", "-b", "256", "-m", "PEM"];
+    let encrypted = generate(&args, "open sesame");
+    assert_eq!(
+        inspect(&encrypted.private, Some("open sesame")),
+        Err(KeyError::OutdatedEncryption)
+    );
+    let plain = generate(&args, "");
+    assert_eq!(
+        inspect(&plain.private, None).unwrap().fingerprint,
+        plain.fingerprint
+    );
+}
+
+#[test]
+fn unneeded_passphrase_is_ignored() {
+    assert!(inspect(&ed25519("").private, Some("not needed")).is_ok());
+}
+
+#[test]
+fn tolerates_pasted_whitespace() {
+    let key = ed25519("");
+    let pasted = format!("\r\n  {}\r\n\r\n", key.private.replace('\n', " \r\n  "));
+    assert_eq!(inspect(&pasted, None).unwrap().fingerprint, key.fingerprint);
+}
+
+#[test]
+fn rejects_anything_else() {
+    let key = ed25519("");
+    let half = &key.private[..key.private.len() / 2];
+    for text in ["", "hello", key.public.as_str(), half] {
+        assert_eq!(inspect(text, None), Err(KeyError::NotAPrivateKey), "{text}");
+    }
+}
