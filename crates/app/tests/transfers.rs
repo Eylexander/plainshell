@@ -2,11 +2,7 @@ mod common;
 
 use std::{fs, thread, time::Duration};
 
-use common::{
-    Harness, Side, known,
-    server::{TestServer, wait_until},
-    shortcut,
-};
+use common::{Harness, Side, known, server::TestServer, shortcut};
 use gpui_kit::{TestAppContext, Window, test::TestWindowExt};
 use termirust_vault::{Contents, Host};
 
@@ -37,7 +33,7 @@ fn wait_transfers(h: &mut Harness, expected: &[&str]) {
 
 /// Waits until the first transfer is under way.
 fn wait_running(h: &mut Harness, server: &TestServer) {
-    wait_until("the server to hold an answer", || {
+    h.wait_until("the server to hold an answer", |_| {
         server.disk().is_holding()
     });
     h.wait_until("progress", |window| {
@@ -151,7 +147,7 @@ async fn cancelling_leaves_nothing_and_goes_on(cx: &mut TestAppContext) {
         &["a.bin: Cancelled", "b.bin: Cancelled", "c.bin: Done"],
     );
     let home = h.home();
-    wait_until("cleaning up", || {
+    h.wait_until("cleaning up", |_| {
         let left = fs::read_dir(&home).unwrap();
         let left: Vec<_> = left.map(|e| e.unwrap().file_name()).collect();
         left == ["c.bin"]
@@ -179,7 +175,7 @@ async fn a_cancelled_upload_is_not_shown_as_a_hidden_file(cx: &mut TestAppContex
         thread::sleep(Duration::from_millis(10));
     }
     server.disk().release();
-    wait_until("cleaning up", || server.disk().paths().is_empty());
+    h.wait_until("cleaning up", |_| server.disk().paths().is_empty());
     for _ in 0..20 {
         h.settle();
         thread::sleep(Duration::from_millis(10));
@@ -359,7 +355,7 @@ async fn closing_the_tab_while_copying_asks_first(cx: &mut TestAppContext) {
     server.disk().release();
     h.wait_shown("home");
     // Nothing is left on the server, and the connection ends after that.
-    wait_until("cleaning up", || server.disk().paths().is_empty());
+    h.wait_until("cleaning up", |_| server.disk().paths().is_empty());
     server.wait_until_idle();
 }
 

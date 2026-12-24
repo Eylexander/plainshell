@@ -239,7 +239,8 @@ impl Harness {
             if self.ui(|window, _| done(window)) {
                 return;
             }
-            if start.elapsed() > Duration::from_secs(10) {
+            // Long, because everything is slower while other tests run too.
+            if start.elapsed() > Duration::from_secs(30) {
                 let screens = self.screens();
                 panic!("waited too long for {what}. Terminals: {screens:#?}");
             }
