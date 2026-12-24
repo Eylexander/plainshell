@@ -11,16 +11,20 @@ publish = false
 
 [workspace.dependencies]
 termirust-ssh = { path = "crates/ssh" }
+termirust-terminal = { path = "crates/terminal" }
 termirust-vault = { path = "crates/vault" }
 
 # Pins the matching GPUI release. Upgrade on its own, never alongside other changes.
 gpui-kit = "=1.1.0"
 
+alacritty_terminal = "0.26.0"
 argon2 = { version = "0.6.0", default-features = false, features = ["alloc", "zeroize"] }
+async-channel = "2.5.0"
 chacha20poly1305 = { version = "0.11.0", features = ["zeroize"] }
 directories = "6.0.0"
 getrandom = "0.4.4"
 keyring = "4.2.0"
+rand = "0.10"
 russh = { version = "=0.67.1", default-features = false, features = [
     "ring",
     "flate2",
@@ -38,6 +42,13 @@ serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 tempfile = "3.27.0"
 thiserror = "2.0.24"
+tokio = { version = "1.53.0", features = [
+    "macros",
+    "net",
+    "rt-multi-thread",
+    "sync",
+    "time",
+] }
 uuid = { version = "1.30.0", features = ["v4", "serde"] }
 zeroize = "1.9.2"
 
