@@ -28,6 +28,7 @@ macro_rules! id {
 
 id!(HostId);
 id!(KeyId);
+id!(SnippetId);
 
 /// How to sign in to a host.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -65,6 +66,14 @@ pub struct StoredKey {
     pub passphrase: Option<Secret>,
 }
 
+/// A saved command. It can have several lines.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Snippet {
+    pub id: SnippetId,
+    pub name: String,
+    pub command: String,
+}
+
 /// The identity a server showed when the user first accepted it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct KnownServer {
@@ -92,6 +101,7 @@ pub struct Contents {
     pub hosts: Vec<Host>,
     pub keys: Vec<StoredKey>,
     pub known_servers: Vec<KnownServer>,
+    pub snippets: Vec<Snippet>,
 }
 
 impl Contents {
@@ -104,6 +114,17 @@ impl Contents {
 
     pub fn remove_host(&mut self, id: HostId) {
         self.hosts.retain(|h| h.id != id);
+    }
+
+    pub fn upsert_snippet(&mut self, snippet: Snippet) {
+        match self.snippets.iter_mut().find(|s| s.id == snippet.id) {
+            Some(existing) => *existing = snippet,
+            None => self.snippets.push(snippet),
+        }
+    }
+
+    pub fn remove_snippet(&mut self, id: SnippetId) {
+        self.snippets.retain(|s| s.id != id);
     }
 
     pub fn known_server(&self, address: &str, port: u16) -> Option<&KnownServer> {

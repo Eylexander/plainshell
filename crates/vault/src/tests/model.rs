@@ -1,5 +1,8 @@
 use super::{host, secret};
-use crate::{Auth, Contents, Host, KeyId, KnownServer, StoredKey, by_group, search};
+use crate::{
+    Auth, Contents, Host, KeyId, KnownServer, Snippet, SnippetId, StoredKey, by_group, search,
+    search_snippets,
+};
 
 fn names(hosts: Vec<&Host>) -> Vec<&str> {
     hosts.into_iter().map(|h| h.name.as_str()).collect()
@@ -139,5 +142,44 @@ fn groups_are_sorted_with_ungrouped_last() {
 #[test]
 fn unknown_json_fields_are_ignored_and_missing_ones_default() {
     let contents: Contents = serde_json::from_str(r#"{"from_the_future": 1}"#).unwrap();
-    assert!(contents.hosts.is_empty() && contents.keys.is_empty());
+    assert_eq!(contents, Contents::default());
+}
+
+fn snippet(name: &str, command: &str) -> Snippet {
+    Snippet {
+        id: SnippetId::new(),
+        name: name.into(),
+        command: command.into(),
+    }
+}
+
+#[test]
+fn snippets_are_replaced_by_id_and_removed() {
+    let mut contents = Contents::default();
+    let mut disk = snippet("Disk", "df -h");
+    let load = snippet("Load", "uptime");
+    contents.upsert_snippet(disk.clone());
+    contents.upsert_snippet(load.clone());
+    disk.command = "df -h /".into();
+    contents.upsert_snippet(disk.clone());
+    assert_eq!(contents.snippets, [disk.clone(), load.clone()]);
+    contents.remove_snippet(disk.id);
+    assert_eq!(contents.snippets, [load]);
+}
+
+#[test]
+fn snippets_are_found_by_name_and_command_and_sorted() {
+    let snippets = [
+        snippet("restart web", "systemctl restart nginx"),
+        snippet("Disk", "df -h"),
+        snippet("logs", "journalctl -u nginx\ntail -f x"),
+    ];
+    let found = |query| -> Vec<_> {
+        let found = search_snippets(&snippets, query).into_iter();
+        found.map(|s| s.name.as_str()).collect()
+    };
+    assert_eq!(found(""), ["Disk", "logs", "restart web"]);
+    assert_eq!(found("NGINX"), ["logs", "restart web"]);
+    assert_eq!(found("web nginx"), ["restart web"]);
+    assert!(found("disk nginx").is_empty());
 }
