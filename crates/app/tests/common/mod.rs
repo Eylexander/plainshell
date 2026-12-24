@@ -180,6 +180,12 @@ impl Harness {
         self.cx.run_until_parked();
     }
 
+    /// Moves the app's clock, which stands still in tests, and lets its timers run.
+    pub fn pass(&mut self, time: Duration) {
+        self.cx.executor().advance_clock(time);
+        self.cx.run_until_parked();
+    }
+
     pub fn click(&mut self, id: impl Into<ElementId>) {
         let id = id.into();
         self.reveal(&id);

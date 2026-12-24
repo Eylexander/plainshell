@@ -14,7 +14,7 @@ use gpui_kit::{
     div,
     prelude::*,
 };
-use termirust_vault::{Host, HostId, Snippet, SnippetId, by_group, search};
+use termirust_vault::{Host, HostId, Snippet, SnippetId, search};
 
 use super::RunView;
 use crate::{
@@ -58,9 +58,8 @@ impl Workspace {
             return;
         };
         let contents = self.vault.contents();
-        let hosts = by_group(search(&contents.hosts, "")).into_iter();
-        let hosts: Vec<_> = hosts
-            .flat_map(|(_, hosts)| hosts)
+        let hosts: Vec<_> = self
+            .hosts()
             .filter(|h| page.chosen.contains(&h.id))
             .map(|h| (h.id, h.name.clone().into(), target(contents, h)))
             .collect();
@@ -91,12 +90,9 @@ impl Workspace {
         let query = page.search.read(cx).value();
         let found: HashSet<_> = search(saved, &query).into_iter().map(|h| h.id).collect();
         // Chosen hosts stay in view, so nobody forgets one.
-        let shown = saved
-            .iter()
-            .filter(|h| found.contains(&h.id) || page.chosen.contains(&h.id));
-        let shown: Vec<_> = by_group(shown.collect())
-            .into_iter()
-            .flat_map(|(_, hosts)| hosts)
+        let shown: Vec<_> = self
+            .hosts()
+            .filter(|h| found.contains(&h.id) || page.chosen.contains(&h.id))
             .collect();
 
         let list = if saved.is_empty() {
@@ -195,7 +191,7 @@ fn command(command: &str, cx: &Context<Workspace>) -> AnyElement {
 
 fn host_row(host: &Host, page: &RunPage, cx: &Context<Workspace>) -> AnyElement {
     let id = host.id;
-    let mut detail = format!("{}@{}", host.username, host.address);
+    let mut detail = ui::place(host);
     if let Some(group) = &host.group {
         detail += &format!(", {group}");
     }

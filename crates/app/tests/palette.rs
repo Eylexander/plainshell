@@ -135,6 +135,31 @@ async fn enter_twice_inserts_and_runs_nothing(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+async fn without_a_terminal_a_snippet_goes_to_the_hosts(cx: &mut TestAppContext) {
+    let server = TestServer::password("hunter2");
+    let disk = snippet("Disk", "df -h");
+    let (mut h, web) = start(cx, &server, &[disk]).await;
+    connect(&mut h, &web);
+    h.type_line("exit");
+    h.wait_shown("reconnect");
+    h.palette();
+    h.pick("Disk");
+    assert_eq!(h.label("run-command").as_deref(), Some("df -h"));
+
+    // With one, that is one more choice.
+    h.click("back-to-tabs");
+    h.click("reconnect");
+    h.wait_until("the new session", |window| {
+        window.try_find("reconnect").is_none()
+    });
+    h.palette();
+    h.pick("Disk");
+    assert!(h.offers("Insert in web"));
+    h.pick("Run on hosts\u{2026}");
+    assert_eq!(h.label("run-command").as_deref(), Some("df -h"));
+}
+
+#[gpui_kit::test]
 async fn enter_twice_at_once_runs_nothing_either(cx: &mut TestAppContext) {
     let server = TestServer::password("hunter2");
     let disk = snippet("Disk", "df -h");

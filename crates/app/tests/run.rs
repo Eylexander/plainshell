@@ -6,6 +6,7 @@ use common::{
     shortcut, snippet,
 };
 use gpui_kit::{ScrollDelta, TestAppContext, point, px, test::TestWindowExt};
+use std::time::Duration;
 use termirust_vault::{Auth, Contents, Host, KnownServer};
 
 fn server(check: u32) -> TestServer {
@@ -30,10 +31,8 @@ async fn choosing(cx: &TestAppContext, command: &str, hosts: &[&(Host, KnownServ
     h.click("snippets");
     h.click(format!("snippet-run-{id}"));
     h.settle();
-    // Without a terminal there is nothing else to choose.
-    assert!(!h.offers("Insert in web") && !h.offers("Run in web"));
-    h.press("enter");
-    h.settle();
+    // Without a terminal there is no other way to use it, so nothing asks how.
+    assert!(!h.exists("command"));
     assert_eq!(h.label("run-command").as_deref(), Some(command));
     h
 }
@@ -227,6 +226,10 @@ async fn stopping_one_and_all(cx: &mut TestAppContext) {
     assert_eq!(server.open_connections(), 2);
     h.click("run-stop-all");
     wait_hosts(&mut h, &["a, Stopped", "b, Stopped", "c, Stopped"]);
+    assert_eq!(
+        h.label("run-summary").as_deref(),
+        Some("0 of 3 done, 3 stopped")
+    );
     server.wait_until_idle();
 
     h.click("run-again");
@@ -354,4 +357,46 @@ async fn without_hosts_there_is_nothing_to_choose(cx: &mut TestAppContext) {
     assert_eq!(h.label("run-empty").as_deref(), Some("No hosts yet"));
     h.click("run-cancel");
     assert!(h.exists("new-snippet"));
+}
+
+/// What Ctrl+C takes from the output.
+fn selected(h: &mut Harness) -> String {
+    h.set_clipboard("nothing");
+    h.press("ctrl-c");
+    h.clipboard().unwrap()
+}
+
+/// Waits until this many lines of output are shown.
+fn wait_lines(h: &mut Harness, lines: usize) {
+    h.wait_shown("run-output");
+    while output(h).lines().count() < lines {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    h.pass(Duration::from_secs(1));
+}
+
+#[gpui_kit::test]
+async fn a_selection_stays_while_more_arrives(cx: &mut TestAppContext) {
+    let server = server(0);
+    let web = known(&server, "web", "hunter2");
+    let mut h = running(cx, "count", &[&web]).await;
+    wait_lines(&mut h, 30);
+    h.click("run-output");
+    h.press("ctrl-a");
+    let first = selected(&mut h);
+    assert!(first.starts_with("line 1\nline 2\n"), "{first}");
+    let lines = first.lines().count();
+    wait_lines(&mut h, lines + 20);
+    assert_eq!(selected(&mut h), first);
+    // One made upwards goes on upwards.
+    h.press("ctrl-home");
+    for key in ["down", "down", "down", "shift-up"] {
+        h.press(key);
+    }
+    assert_eq!(selected(&mut h), "line 3\n");
+    wait_lines(&mut h, lines + 40);
+    h.press("shift-up");
+    assert_eq!(selected(&mut h), "line 2\nline 3\n");
+    h.click("run-stop");
+    wait_hosts(&mut h, &["web, Stopped"]);
 }

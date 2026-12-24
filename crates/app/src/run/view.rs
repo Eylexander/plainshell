@@ -363,7 +363,7 @@ impl RunView {
         cx.notify();
     }
 
-    /// Shows what is new. The view stays at the end, or wherever someone is reading.
+    /// Shows what is new. The view stays at the end, or wherever someone is reading or selecting.
     fn show_output(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let printed = self.job().printed.clone();
         if !printed.new.swap(false, SeqCst) {
@@ -376,14 +376,16 @@ impl RunView {
             let below = output.content_height_f64()
                 + output.scroll_y_f64()
                 + -f64::from(f32::from(output.input_bounds().size.height));
-            let following = below < f64::from(f32::from(line)) * 2.;
             let selected = output.selected_range();
+            let upwards = output.is_selection_reversed();
+            // Text that someone is selecting must not move away.
+            let following = below < f64::from(f32::from(line)) * 2. && selected.is_empty();
             let old = output.value();
             // Not when the start was cut off, as other text would be selected then.
             let same = old.get(..selected.end) == text.get(..selected.end);
             output.set_value(text, window, cx);
             if same && !selected.is_empty() {
-                output.set_selected_range(selected, cx);
+                output.set_selected_range_with_direction(selected, upwards, cx);
             }
             if following {
                 to_end(output, cx);
@@ -428,6 +430,11 @@ impl RunView {
                 0 => {}
                 n => parts.push(format!("{n} {words}")),
             }
+        }
+        let stopped = self.jobs.iter().filter(|job| job.stop != Stop::No);
+        match stopped.filter(|job| !job.is_open(cx)).count() {
+            0 => {}
+            n => parts.push(format!("{n} stopped")),
         }
         parts.join(", ")
     }

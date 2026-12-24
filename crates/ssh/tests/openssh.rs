@@ -8,9 +8,9 @@ use std::{
 
 use async_channel::Receiver;
 use termirust_ssh::{
-    DEFAULT_TIMEOUT, Event, Files, Output, SignIn, Target, Zeroizing,
+    Command, DEFAULT_TIMEOUT, Event, Exit, Files, Output, SignIn, Target, Zeroizing,
     files::{Arrived, Copy, FileError, Kind},
-    open_files, open_shell,
+    open_files, open_shell, run_command,
 };
 
 struct Screen(Arc<Mutex<Vec<u8>>>);
@@ -81,6 +81,51 @@ fn wait_connected(events: &Receiver<Event>) {
             Err(_) => std::thread::sleep(Duration::from_millis(10)),
         }
     }
+}
+
+fn start(command: &str) -> (Command, Receiver<Event>, impl Fn() -> String + use<>) {
+    let printed = Arc::new(Mutex::new(Vec::new()));
+    let (command, events) = run_command(target(), command.into(), Screen(printed.clone()));
+    wait_connected(&events);
+    let text = move || String::from_utf8_lossy(&printed.lock().unwrap()).into_owned();
+    (command, events, text)
+}
+
+/// Runs a command to its end.
+fn run(command: &str) -> (Exit, String) {
+    let (command, events, text) = start(command);
+    match block_on(events.recv()) {
+        Ok(Event::Ended(result)) => assert_eq!(result, Ok(())),
+        _ => panic!("expected the end"),
+    }
+    (command.exit().unwrap(), text())
+}
+
+#[test]
+#[ignore = "needs an OpenSSH server"]
+fn commands_work() {
+    let several = "for i in 1 2; do\n  echo \"line $i\"\ndone\nls /nothing-here\nexit 7";
+    let (exit, text) = run(several);
+    assert_eq!(exit, Exit::Status(7));
+    assert!(text.contains("line 1\nline 2\n"), "{text}");
+    assert!(text.contains("nothing-here"), "{text}");
+
+    // Its input is empty, and it has no terminal.
+    assert_eq!(run("cat; echo end"), (Exit::Status(0), "end\n".into()));
+    assert_eq!(run("test -t 0 || echo none").1, "none\n");
+    assert_eq!(run("kill -KILL $$").0, Exit::Signal("KILL".into()));
+
+    // The name makes this one easy to find.
+    let mark = format!("{}", 1_000_000 + std::process::id());
+    let (command, _events, text) = start(&format!("echo started; exec sleep {mark}"));
+    let begun = Instant::now();
+    while text().is_empty() {
+        assert!(begun.elapsed() < Duration::from_secs(30), "took too long");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    block_on(command.stop());
+    let (_, left) = run(&format!("ps ax | grep '[s]leep {mark}' || echo gone"));
+    assert_eq!(left, "gone\n");
 }
 
 fn copy(files: &Files, copy: Copy, replace: bool) -> Result<(), FileError> {

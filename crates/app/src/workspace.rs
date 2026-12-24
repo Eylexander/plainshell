@@ -19,7 +19,7 @@ use gpui_kit::{
     prelude::*,
 };
 use termirust_ssh::{DEFAULT_TIMEOUT, Identity, SignIn, Target, Zeroizing};
-use termirust_vault::{Auth, Contents, Host, HostId, KeyId, Secret, SnippetId, Vault};
+use termirust_vault::{Auth, Contents, Host, HostId, KeyId, Secret, SnippetId, Vault, by_group};
 
 use crate::{
     actions::{Palette, Snippets, WORKSPACE},
@@ -655,6 +655,12 @@ impl Workspace {
     pub(crate) fn current_view(&self) -> Option<&View> {
         let mut views = self.sessions.iter().map(|s| &s.view);
         views.find(|v| Some(v.id()) == self.current)
+    }
+
+    /// The saved hosts, in the order of the sidebar.
+    pub(crate) fn hosts(&self) -> impl Iterator<Item = &Host> {
+        let groups = by_group(self.vault.contents().hosts.iter().collect());
+        groups.into_iter().flat_map(|(_, hosts)| hosts)
     }
 
     pub(crate) fn has_tabs(&self) -> bool {

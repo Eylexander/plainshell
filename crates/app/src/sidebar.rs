@@ -97,7 +97,7 @@ impl Workspace {
                     .truncate()
                     .text_xs()
                     .text_color(cx.theme().muted_foreground)
-                    .child(format!("{}@{}", host.username, host.address)),
+                    .child(ui::place(host)),
             )
     }
 
@@ -228,8 +228,10 @@ impl Workspace {
                         !matches!(self.page, Page::Home) && self.has_tabs(),
                         |links| {
                             links.child(
-                                link("back-to-tabs", "Back to tabs", Destination::Home)
-                                    .icon(IconName::ArrowLeft),
+                                div().flex().child(
+                                    link("back-to-tabs", "Back to tabs", Destination::Home)
+                                        .icon(IconName::ArrowLeft),
+                                ),
                             )
                         },
                     )

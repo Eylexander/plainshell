@@ -401,9 +401,9 @@ impl server::Handler for Handler {
 }
 
 /// Runs one of these commands: `echo ESCAPED`, `fail CODE` (prints to both streams),
-/// `check` (its status depends on the rules), `die SIGNAL`, `input` (repeats its input once that has ended), `forever` (never stops
-/// printing), `wait` (ends on a signal), `stubborn` (does not), `vanish` (ends without saying
-/// how).
+/// `check` (its status depends on the rules), `die SIGNAL`, `input` (repeats its input once that
+/// has ended), `forever` (never stops printing), `count` (the same, but slowly), `wait` (ends on
+/// a signal), `stubborn` (does not), `vanish` (ends without saying how).
 async fn run(
     channel: Channel<server::Msg>,
     session: server::Handle,
@@ -442,6 +442,19 @@ async fn run(
         "forever" => {
             let print = async { while out.write_all(&b"more\n".repeat(500)).await.is_ok() {} };
             // Messages that nobody reads would block the whole connection after a while.
+            let read = async { while reader.wait().await.is_some() {} };
+            tokio::select! { () = print => {} () = read => {} }
+            return;
+        }
+        "count" => {
+            let print = async {
+                let mut n = 0;
+                loop {
+                    n += 1;
+                    let _ = out.write_all(format!("line {n}\n").as_bytes()).await;
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                }
+            };
             let read = async { while reader.wait().await.is_some() {} };
             tokio::select! { () = print => {} () = read => {} }
             return;

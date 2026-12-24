@@ -12,6 +12,7 @@ use gpui_kit::{
     prelude::*,
     px,
 };
+use termirust_vault::Host;
 
 /// A page whose fields scroll while its actions stay in reach at the bottom.
 pub fn page(
@@ -141,6 +142,14 @@ pub fn tab_with_close(
             )
         })
         .into_any_element()
+}
+
+/// Where a host is, short enough for a list. The port only shows when it is an unusual one.
+pub fn place(host: &Host) -> String {
+    match host.port {
+        22 => format!("{}@{}", host.username, host.address),
+        port => format!("{}@{}, port {port}", host.username, host.address),
+    }
 }
 
 /// Secondary text.

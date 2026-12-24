@@ -24,7 +24,7 @@
 
 - **A snippet** is a name and a command, which can have several lines. Spaces and empty lines around the command are removed when saving. Variables, folders and tags are left out of version one.
 - **Snippets page:** opened from the sidebar, next to Keys. Each row has "Run…" and "Edit". Adding and editing uses a form like the one for hosts, including the question about unsaved changes.
-- **Choosing a snippet** in the palette or with "Run…" shows a second step: "Insert in *web*", "Run in *web*", "Run on hosts…". Insert comes first, so pressing Enter twice never runs anything. Without a connected terminal in the tab used last, only "Run on hosts…" is offered.
+- **Choosing a snippet** in the palette or with "Run…" shows a second step: "Insert in *web*", "Run in *web*", "Run on hosts…". Insert comes first, so pressing Enter twice never runs anything. Without a connected terminal in the tab used last, only "Run on hosts…" is left, so that page opens at once.
 - **Insert** pastes, so a program that supports bracketed paste runs nothing. For the others the existing question about several lines appears. **Run** pastes and presses Enter.
 - **Run on hosts** is a page with the command, a search field and a list of hosts with checkboxes. Nothing is chosen at first. Chosen hosts stay in view whatever is searched for, and the button says how many there are.
 - **Results** open in a tab: hosts with their status on the left, the output of the chosen one on the right. The other tabs stay usable.
@@ -102,8 +102,8 @@
 
 ### Task 6: Check the whole stage
 
-- [ ] The ignored OpenSSH test also runs commands: output, status, closed input and stop
-- [ ] Every check from the README passes
-- [ ] By hand on Windows against two real Linux servers, one failing: results are clear; a multi-line snippet inserts and runs in bash; endless output and Stop; the palette, the pages and the results at the smallest window size
-- [ ] Search the vault and any files written for the test password, host name and snippet; none appears
-- [ ] README describes what works
+- [x] The ignored OpenSSH test also runs commands: output, status, closed input and stop
+- [x] Every check from the README passes
+- [x] By hand on Windows against two real Linux servers, one failing: results are clear; a multi-line snippet inserts and runs in bash; endless output and Stop; the palette, the pages and the results at the smallest window size
+- [x] Search the vault and any files written for the test password, host name and snippet; none appears
+- [x] README describes what works

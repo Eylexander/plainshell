@@ -12,13 +12,14 @@ use gpui_kit::{
     },
     div,
     prelude::*,
-    px,
+    px, transparent_black,
 };
-use termirust_vault::{Host, Snippet, SnippetId, search, search_snippets};
+use termirust_vault::{Host, Snippet, SnippetId, search_snippets};
 
 use crate::{
     actions::{Close, Find, NextTab, OpenFiles, OpenTerminal, PreviousTab, SplitDown, SplitRight},
     snippets::first_line,
+    ui,
     workspace::{Destination, Page, TabCommand, View, Workspace},
 };
 
@@ -36,6 +37,18 @@ struct Contents {
     /// The snippet to use, shown above the choices.
     snippet: Option<Snippet>,
     groups: Vec<(&'static str, Vec<Entry>)>,
+}
+
+impl Contents {
+    /// Where to go when a snippet can only be used in one way, so that nobody is asked how.
+    fn only_choice(&self) -> Option<Destination> {
+        self.snippet.as_ref()?;
+        let mut entries = self.groups.iter().flat_map(|(_, entries)| entries);
+        match (entries.next()?.choice, entries.next()) {
+            (Choice::Go(to), None) => Some(to),
+            _ => None,
+        }
+    }
 }
 
 struct Entry {
@@ -76,7 +89,7 @@ impl Entry {
     }
 
     fn host(label: String, icon: IconName, host: &Host, to: Destination) -> Self {
-        let place = format!("{}@{}", host.username, host.address);
+        let place = ui::place(host);
         let group = host.group.as_deref().unwrap_or_default();
         let keywords = format!("{} {place} {group} {}", host.name, host.tags.join(" "));
         Self {
@@ -173,6 +186,10 @@ impl Palette {
             }
             Choice::Snippet(id) => {
                 let contents = workspace.read(cx).contents(Show::Snippet(id), cx);
+                if let Some(to) = contents.only_choice() {
+                    self.choose(Choice::Go(to), window, cx);
+                    return;
+                }
                 // A new list, so that nothing typed for the last one can choose from this one.
                 *self = Self::new(self.workspace.clone(), contents, window, cx);
                 cx.notify();
@@ -201,6 +218,8 @@ impl Render for Palette {
             .children(contents.snippet.as_ref().map(|s| preview(s, cx)))
             .child(
                 list.large()
+                    // The dialog has its own, with round corners.
+                    .bg(transparent_black())
                     .bordered(false)
                     .placeholder(contents.placeholder.clone())
                     .aria_label(contents.placeholder.clone())
@@ -250,6 +269,10 @@ impl Workspace {
             return;
         }
         let contents = self.contents(show, cx);
+        if let Some(to) = contents.only_choice() {
+            self.leave_for(to, window, cx);
+            return;
+        }
         let workspace = cx.weak_entity();
         let palette = cx.new(|cx| Palette::new(workspace, contents, window, cx));
         window.open_dialog(cx, move |dialog, _, _| {
@@ -272,8 +295,7 @@ impl Workspace {
         let (placeholder, snippet, groups) = match show {
             Show::Everything => {
                 let hosts = |label: fn(&Host) -> String, icon, to: fn(_) -> Destination| {
-                    let hosts = search(&saved.hosts, "").into_iter();
-                    hosts
+                    self.hosts()
                         .map(|h| Entry::host(label(h), icon, h, to(h.id)))
                         .collect()
                 };

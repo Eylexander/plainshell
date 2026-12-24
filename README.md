@@ -2,9 +2,8 @@
 
 A simple, polished SSH client for the desktop, written in Rust.
 
-> **Early development.** There is no release yet, but you can build it and use it for terminals
-> and files. Snippets are still to come. "TermiRust" is a working name and may change before the
-> first release.
+> **Early development.** There is no release yet, but you can build it and use everything listed
+> below. "TermiRust" is a working name and may change before the first release.
 
 ## What works today
 
@@ -16,6 +15,10 @@ A simple, polished SSH client for the desktop, written in Rust.
 - A file browser with this computer next to the server: upload, download, rename, delete and new
   folders, for whole folders too
 - A list of transfers with progress, cancel and retry. An unfinished file never gets the real name
+- Snippets: saved commands to insert or run in a terminal
+- Running a snippet on several hosts at once, with the output and exit code of each. Nothing runs
+  before you have seen the command and chosen the hosts
+- A command palette that reaches every host, snippet and action from the keyboard
 
 Deleting a file is permanent on both sides. It does not go to the recycle bin.
 
@@ -23,6 +26,7 @@ Deleting a file is permanent on both sides. It does not go to the recycle bin.
 
 | | Windows and Linux | macOS |
 |---|---|---|
+| Command palette | Ctrl+Shift+P | Cmd+Shift+P |
 | Connect to the first match | Enter in the search box | same |
 | Copy, paste | Ctrl+Shift+C, Ctrl+Shift+V | Cmd+C, Cmd+V |
 | Find | Ctrl+Shift+F | Cmd+F |
@@ -44,7 +48,7 @@ In a list of files, on every system:
 
 ## Planned for version one
 
-Everything above, and snippets you can run on one host or several.
+What works today, with settings, light and dark themes, a user guide and a Windows installer.
 
 It works without an account and sends no telemetry. Windows comes first. macOS and
 Linux builds will be published once they have been tested on real machines.
