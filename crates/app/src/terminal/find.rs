@@ -1,7 +1,8 @@
 //! The bar for finding text in a terminal and its history.
 
 use gpui_kit::{
-    AnyElement, Context, Entity, IntoElement, Role, Subscription, TestSupportExt, Window,
+    AnyElement, Context, Entity, Focusable, IntoElement, Role, Subscription, TestSupportExt,
+    Window,
     component::{
         ActiveTheme, Disableable, IconName, Sizable,
         button::{Button, ButtonVariants},
@@ -49,6 +50,11 @@ impl TerminalView {
             });
         }
         cx.notify();
+    }
+
+    pub(super) fn is_finding(&self, window: &Window, cx: &Context<Self>) -> bool {
+        let bar = self.find.as_ref();
+        bar.is_some_and(|bar| bar.text.read(cx).focus_handle(cx).is_focused(window))
     }
 
     fn close_find(&mut self, window: &mut Window, cx: &mut Context<Self>) {

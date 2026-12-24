@@ -226,6 +226,17 @@ impl Harness {
         self.ui(|window, cx| window.double_click(id, cx));
     }
 
+    /// Chooses an entry of the menu that is open.
+    pub fn choose(&mut self, entry: &str) {
+        self.settle();
+        self.ui(|window, cx| {
+            let menu = window.within("popup-menu");
+            let at = menu.find_by_label(entry).bounds().center();
+            window.drag(at, at, cx);
+        });
+        self.settle();
+    }
+
     pub fn press(&mut self, key: &str) {
         self.ui(|window, cx| window.press(key, cx));
     }

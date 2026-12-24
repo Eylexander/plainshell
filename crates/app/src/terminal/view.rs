@@ -308,7 +308,9 @@ impl TerminalView {
         let focused = self.whole.contains_focused(window, cx);
         self.state = state;
         self.marked.clear();
-        if focused {
+        // Someone looking for text can go on while the terminal stays in view.
+        let finding = !self.is_covered() && self.is_finding(window, cx);
+        if focused && !finding {
             self.focus_handle(cx).focus(window, cx);
         }
         cx.emit(TerminalEvent::Changed);
@@ -490,7 +492,7 @@ impl TerminalView {
         }
         let focus = self.focus.clone();
         screen
-            .context_menu(move |entries, _, _| menu(entries.action_context(focus.clone())))
+            .context_menu(move |entries, _, _| menu(entries, &focus))
             .into_any_element()
     }
 
@@ -508,14 +510,22 @@ impl TerminalView {
             .on_click(cx.listener(|_, _, _, cx| cx.emit(TerminalEvent::Reconnect)))
     }
 
+    fn is_covered(&self) -> bool {
+        match &self.state {
+            State::Live => false,
+            State::Connecting | State::Ended(_) => !self.was_live || self.server_changed(),
+            State::UnknownServer { .. } | State::Ask { .. } => true,
+        }
+    }
+
     /// Covers the terminal while there is something else to deal with.
     fn cover(&self, cx: &Context<Self>) -> Option<AnyElement> {
+        if !self.is_covered() {
+            return None;
+        }
         let name = &self.name;
         Some(match &self.state {
             State::Live => return None,
-            State::Connecting | State::Ended(_) if self.was_live && !self.server_changed() => {
-                return None;
-            }
             State::Connecting => card(
                 format!("Connecting to {name}\u{2026}"),
                 ui::hint(format!("{}, port {}", self.server.0, self.server.1), cx),
@@ -659,8 +669,11 @@ fn preview(text: &SharedString, cx: &App) -> AnyElement {
 }
 
 /// What can be done with a terminal, for its menus.
-fn menu(menu: PopupMenu) -> PopupMenu {
-    menu.menu("Copy", Box::new(Copy))
+fn menu(entries: PopupMenu, terminal: &FocusHandle) -> PopupMenu {
+    entries
+        // An open menu has the keyboard, so its commands must be told where to go.
+        .action_context(terminal.clone())
+        .menu("Copy", Box::new(Copy))
         .menu("Paste", Box::new(Paste))
         .menu("Find", Box::new(Find))
         .separator()
@@ -710,10 +723,6 @@ impl BasePanel for TerminalView {
 }
 
 impl Panel for TerminalView {
-    fn tab_name(&self, _: &App) -> Option<SharedString> {
-        Some(self.name.clone())
-    }
-
     fn title(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let dot = match self.state {
             State::Live => cx.theme().success,
@@ -742,7 +751,7 @@ impl Panel for TerminalView {
         _: &mut Window,
         _: &mut Context<Self>,
     ) -> PopupMenu {
-        menu(entries)
+        menu(entries, &self.focus)
     }
 }
 

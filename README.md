@@ -2,15 +2,36 @@
 
 A simple, polished SSH client for the desktop, written in Rust.
 
-> **Early development.** There is no usable release yet. Today you can
-> save hosts and import private keys in an encrypted vault, but not connect to a server.
-> "TermiRust" is a working name and may change before the first release.
+> **Early development.** There is no release yet, but you can build it and use it as an SSH
+> terminal. Files and snippets are still to come. "TermiRust" is a working name and may change
+> before the first release.
+
+## What works today
+
+- Saved hosts with groups, tags and search, in a vault that encrypts everything
+- Signing in with a password, a private key, or the server's own prompts
+- A check of each server's identity, which blocks the connection if it changes
+- Terminal tabs and split panes, with history, find, copy and paste, and mouse support
+- Reconnecting without losing the text on screen
+
+### Keyboard shortcuts
+
+| | Windows and Linux | macOS |
+|---|---|---|
+| Connect to the first match | Enter in the search box | same |
+| Copy, paste | Ctrl+Shift+C, Ctrl+Shift+V | Cmd+C, Cmd+V |
+| Find | Ctrl+Shift+F | Cmd+F |
+| Split right, down | Ctrl+Shift+E, Ctrl+Shift+O | Cmd+D, Cmd+Shift+D |
+| Close a terminal | Ctrl+Shift+W | Cmd+W |
+| Next, previous tab | Ctrl+Tab, Ctrl+Shift+Tab | same |
+| Scroll a page | Shift+PageUp, Shift+PageDown | same |
+
+If a program uses the mouse, hold Shift to select text.
 
 ## Planned for version one
 
-- Saved hosts with groups, tags and search
-- SSH terminal with tabs and split panes
-- Local vault that encrypts everything you save
+Everything above, and:
+
 - Two-pane SFTP file browser
 - Snippets you can run on one host or several
 

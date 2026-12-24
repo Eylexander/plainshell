@@ -21,7 +21,9 @@ const FONT: &str = if cfg!(target_os = "windows") {
     "DejaVu Sans Mono"
 };
 const FONT_SIZE: Pixels = px(14.);
-const LINE_HEIGHT: f32 = 1.3;
+/// The natural height of these fonts. Taller rows would leave gaps in lines that programs draw
+/// from top to bottom.
+const LINE_HEIGHT: f32 = 1.17;
 
 pub const PALETTE: Palette = Palette::DARK;
 
@@ -46,10 +48,11 @@ impl Cells {
         let width = text
             .advance(id, FONT_SIZE, 'm')
             .map_or(FONT_SIZE * 0.6, |advance| advance.width);
+        let height = px((f32::from(FONT_SIZE) * LINE_HEIGHT * scale).floor() / scale);
         let origin = point(snap(bounds.origin.x), snap(bounds.origin.y));
         Self {
             bounds: Bounds::new(origin, bounds.size),
-            cell: size(snap(width).max(px(1.)), snap(FONT_SIZE * LINE_HEIGHT)),
+            cell: size(snap(width).max(px(1.)), height),
         }
     }
 

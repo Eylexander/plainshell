@@ -174,3 +174,27 @@ async fn closing_the_window_with_open_connections_asks_first(cx: &mut TestAppCon
     h.wait_shown("reconnect");
     assert!(close(&h), "nothing is left to lose");
 }
+
+#[gpui_kit::test]
+async fn both_menus_reach_the_terminal(cx: &mut TestAppContext) {
+    let server = TestServer::password("hunter2");
+    let (mut h, web, _) = two_hosts(cx, &server).await;
+    h.double_click(row(&web));
+    h.wait_screen("$");
+    h.ui(|window, cx| window.right_click("terminal", cx));
+    h.choose("Find");
+    assert!(h.exists("find-text"));
+    h.press("escape");
+
+    h.click("menu");
+    h.choose("Close");
+    assert!(h.exists("home"));
+
+    h.double_click(row(&web));
+    h.wait_screen("$");
+    h.click("menu");
+    h.choose("Split right");
+    h.wait_screens("two terminals", |shown| {
+        shown.len() == 2 && shown.iter().all(|text| text.contains('$'))
+    });
+}

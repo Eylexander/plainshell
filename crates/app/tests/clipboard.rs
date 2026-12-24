@@ -3,7 +3,7 @@ mod common;
 use common::{Harness, connected, server::TestServer, shortcut};
 use gpui_kit::{TestAppContext, test::TestWindowExt};
 
-const LINE: f32 = 18.;
+const LINE: f32 = 16.;
 
 fn typed(server: &TestServer) -> String {
     server.log().join("\n")
@@ -20,12 +20,12 @@ async fn copies_what_is_selected(cx: &mut TestAppContext) {
     h.type_line("two words");
     h.wait_screen("got: two words");
     // The first line, dragged from its start to past its end.
-    h.drag((1., 9.), (300., 9.));
+    h.drag((1., 8.), (300., 8.));
     h.press(shortcut::COPY);
     assert_eq!(h.clipboard().as_deref(), Some("welcome"));
 
     // A double click takes a word, and a plain click selects nothing.
-    let word = h.on_terminal(3., 2. * LINE + 9.);
+    let word = h.on_terminal(3., 2. * LINE + 8.);
     h.ui(|window, cx| {
         let offset = word - window.find("terminal").bounds().origin;
         let click = gpui_kit::test::ClickOptions::with_offset(Default::default(), offset);
@@ -161,7 +161,7 @@ async fn programs_can_use_the_mouse(cx: &mut TestAppContext) {
     let (mut h, _) = connected(cx, &server).await;
     h.type_line("print \\e[?1002h\\e[?1006hready");
     h.wait_screen("\nready");
-    h.drag((1., 9.), (100., LINE + 9.));
+    h.drag((1., 8.), (100., LINE + 8.));
     server.wait_until_logged(|log| {
         let has = |text: &str| log.iter().any(|e| e.contains(text));
         has("[<0;1;1M") && has("[<32;") && has(";2m")
@@ -171,4 +171,20 @@ async fn programs_can_use_the_mouse(cx: &mut TestAppContext) {
     assert_eq!(h.clipboard().as_deref(), Some("before"), "not a selection");
     h.wheel(1.);
     server.wait_until_logged(|log| log.iter().any(|e| e.contains("[<64;")));
+}
+
+#[gpui_kit::test]
+async fn a_lost_connection_does_not_interrupt_finding(cx: &mut TestAppContext) {
+    let server = TestServer::password("hunter2");
+    let (mut h, _) = connected(cx, &server).await;
+    h.press(shortcut::FIND);
+    h.ui(|window, cx| window.input("wel", cx));
+    server.cut();
+    h.wait_shown("reconnect");
+    h.ui(|window, cx| window.input("come", cx));
+    let text = h.ui(|window, _| window.find("find-text").value().map(str::to_owned));
+    assert_eq!(text.as_deref(), Some("welcome"));
+    // Enter goes to the next match, and does not reconnect.
+    h.press("enter");
+    assert!(h.exists("session-ended"));
 }
