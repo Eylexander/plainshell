@@ -28,7 +28,7 @@ pub(super) struct FindBar {
 
 impl TerminalView {
     /// Opens the bar, or goes back to it.
-    pub(super) fn open_find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn open_find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.find.is_none() {
             let text = cx.new(|cx| InputState::new(window, cx).placeholder("Find"));
             let _events = cx.subscribe_in(&text, window, |this, _, event, _, cx| match event {

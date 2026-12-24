@@ -219,14 +219,28 @@ impl Workspace {
             )
             .child(
                 div()
-                    .flex()
-                    .justify_between()
+                    .v_flex()
                     .p_2()
+                    .gap_1()
                     .border_t_1()
                     .border_color(cx.theme().sidebar_border)
-                    .child(link("snippets", "Snippets", Destination::Snippets))
-                    .child(link("keys", "Keys", Destination::Keys))
-                    .child(link("lock", "Lock", Destination::Lock)),
+                    .when(
+                        !matches!(self.page, Page::Home) && self.has_tabs(),
+                        |links| {
+                            links.child(
+                                link("back-to-tabs", "Back to tabs", Destination::Home)
+                                    .icon(IconName::ArrowLeft),
+                            )
+                        },
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .justify_between()
+                            .child(link("snippets", "Snippets", Destination::Snippets))
+                            .child(link("keys", "Keys", Destination::Keys))
+                            .child(link("lock", "Lock", Destination::Lock)),
+                    ),
             )
     }
 }

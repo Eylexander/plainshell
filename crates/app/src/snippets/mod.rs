@@ -8,6 +8,7 @@ use termirust_vault::SnippetId;
 
 pub use form::SnippetForm;
 use form::SnippetFormEvent;
+pub use page::first_line;
 
 use crate::workspace::{Destination, Page, Workspace};
 

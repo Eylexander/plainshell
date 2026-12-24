@@ -310,7 +310,6 @@ impl FilesView {
         });
     }
 
-    /// Shows what is new, but not for each of many small files.
     /// Shows what arrived. Many small files in a row do not each need that at once.
     fn show_arrived(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         const OFTEN: Duration = Duration::from_secs(1);

@@ -13,6 +13,7 @@ use gpui_kit::{
 use termirust_vault::{Snippet, search_snippets};
 
 use crate::{
+    palette::Show,
     ui,
     workspace::{Destination, Workspace},
 };
@@ -95,6 +96,14 @@ impl Workspace {
                     ),
             )
             .child(
+                Button::new(SharedString::from(format!("snippet-run-{id}")))
+                    .ghost()
+                    .label("Run\u{2026}")
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.open_palette(Show::Snippet(id), window, cx);
+                    })),
+            )
+            .child(
                 Button::new(SharedString::from(format!("snippet-edit-{id}")))
                     .ghost()
                     .label("Edit")
@@ -107,7 +116,7 @@ impl Workspace {
 }
 
 /// Enough of a command to recognise it.
-pub(crate) fn first_line(command: &str) -> SharedString {
+pub fn first_line(command: &str) -> SharedString {
     match command.split_once('\n') {
         Some((first, _)) => format!("{first} \u{2026}").into(),
         None => command.to_owned().into(),

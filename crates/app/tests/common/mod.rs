@@ -266,6 +266,33 @@ impl Harness {
         self.settle();
     }
 
+    /// Opens the palette with its shortcut.
+    pub fn palette(&mut self) {
+        self.press(shortcut::PALETTE);
+        self.settle();
+        assert!(self.exists("command"), "the palette did not open");
+    }
+
+    /// Whether the palette is open and lists something in view with this name.
+    pub fn offers(&mut self, label: &str) -> bool {
+        self.ui(|window, _| {
+            window.try_find("command").is_some()
+                && window.within("command").try_find_by_label(label).is_some()
+        })
+    }
+
+    /// Chooses from the palette after looking for it, as the list can be longer than its view.
+    pub fn pick(&mut self, label: &str) {
+        self.ui(|window, cx| window.input(label, cx));
+        self.settle();
+        self.ui(|window, cx| {
+            let list = window.within("command");
+            let at = list.find_by_label(label).bounds().center();
+            window.drag(at, at, cx);
+        });
+        self.settle();
+    }
+
     pub fn press(&mut self, key: &str) {
         self.ui(|window, cx| window.press(key, cx));
     }
@@ -584,5 +611,6 @@ pub mod shortcut {
     pub const COPY: &str = if MAC { "cmd-c" } else { "ctrl-shift-c" };
     pub const PASTE: &str = if MAC { "cmd-v" } else { "ctrl-shift-v" };
     pub const FIND: &str = if MAC { "cmd-f" } else { "ctrl-shift-f" };
+    pub const PALETTE: &str = if MAC { "cmd-shift-p" } else { "ctrl-shift-p" };
     pub const SPLIT_RIGHT: &str = if MAC { "cmd-d" } else { "ctrl-shift-e" };
 }

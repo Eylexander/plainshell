@@ -31,7 +31,7 @@ use super::{
 use crate::{
     actions::{
         Close, Copy, Find, LIVE_TERMINAL, NextTab, OpenFiles, PageDown, PageUp, Paste, PreviousTab,
-        SESSION, SplitDown, SplitRight, TERMINAL,
+        SESSION, Snippets, SplitDown, SplitRight, TERMINAL,
     },
     connection::{Connection, ConnectionEvent, SessionEvent, tab_title},
 };
@@ -269,7 +269,19 @@ impl TerminalView {
         }
     }
 
-    fn paste_text(&mut self, text: String, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn name(&self, cx: &App) -> SharedString {
+        self.connection.read(cx).name.clone()
+    }
+
+    /// Types a command and runs it.
+    pub fn run(&mut self, command: &str, cx: &mut Context<Self>) {
+        let mut bytes = input::paste(command, self.mode(cx));
+        bytes.push(b'\r');
+        self.send(bytes, cx);
+    }
+
+    /// Pastes text, after asking if that would run something.
+    pub fn insert(&mut self, text: String, window: &mut Window, cx: &mut Context<Self>) {
         if !self.is_live(cx) || text.is_empty() {
             return;
         }
@@ -356,7 +368,7 @@ impl TerminalView {
             .on_action(cx.listener(|this, _: &Copy, _, cx| this.copy(cx)))
             .on_action(cx.listener(|this, _: &Paste, window, cx| {
                 if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
-                    this.paste_text(text, window, cx);
+                    this.insert(text, window, cx);
                 }
             }))
             .on_action(cx.listener(|this, _: &PageUp, _, cx| this.scroll(Scroll::PageUp, cx)))
@@ -418,6 +430,7 @@ fn menu(entries: PopupMenu, terminal: &FocusHandle) -> PopupMenu {
         .menu("Copy", Box::new(Copy))
         .menu("Paste", Box::new(Paste))
         .menu("Find", Box::new(Find))
+        .menu("Snippets\u{2026}", Box::new(Snippets))
         .separator()
         .menu("Split right", Box::new(SplitRight))
         .menu("Split down", Box::new(SplitDown))
@@ -537,7 +550,7 @@ impl EntityInputHandler for TerminalView {
 
     fn paste(&mut self, item: ClipboardItem, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(text) = item.text() {
-            self.paste_text(text, window, cx);
+            self.insert(text, window, cx);
         }
     }
 

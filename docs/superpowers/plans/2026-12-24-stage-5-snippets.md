@@ -91,7 +91,7 @@
 **Produces:** `TerminalView::{insert(text), run(text)}`; actions `Palette` and `Snippets`; the terminal's menu gains "Snippets…"
 
 - [ ] Failing headless tests: the shortcut works from a terminal, a files tab, a page, and when nothing has been clicked yet; it finds a host by name, address and tag and connects; Escape gives the keyboard back; typing and pressing Enter without a redraw takes the match; Enter twice on a snippet inserts and runs nothing; "Run" runs; several lines without bracketed paste ask first when inserting; without a terminal only hosts are offered; each action does its work; locked screens and open dialogs ignore the shortcut
-- [ ] Implement; tests pass; commit
+- [x] Implement; tests pass; commit
 
 ### Task 5: Running on several hosts
 

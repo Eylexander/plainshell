@@ -3,8 +3,8 @@
 use std::{path::PathBuf, rc::Rc, sync::Arc, time::Duration};
 
 use gpui_kit::{
-    AnyElement, App, Context, Entity, EntityId, Focusable, FutureExt, IntoElement, Render, Role,
-    ScrollHandle, SharedString, Subscription, TestSupportExt, Window,
+    AnyElement, App, Context, Entity, EntityId, FocusHandle, Focusable, FutureExt, IntoElement,
+    Render, Role, ScrollHandle, SharedString, Subscription, TestSupportExt, Window,
     base::{self, Placement},
     component::{
         ActiveTheme, StyledExt, WindowExt,
@@ -22,10 +22,12 @@ use termirust_ssh::{DEFAULT_TIMEOUT, Identity, SignIn, Target, Zeroizing};
 use termirust_vault::{Auth, Contents, Host, HostId, KeyId, Secret, SnippetId, Vault};
 
 use crate::{
+    actions::{Palette, Snippets, WORKSPACE},
     connection::SessionEvent,
     files::FilesView,
     host_form::{HostForm, HostFormEvent},
     keys_page::{KeysEvent, KeysPage},
+    palette::Show,
     snippets::SnippetForm,
     terminal::TerminalView,
     ui,
@@ -52,7 +54,10 @@ pub struct Workspace {
     sessions: Vec<Session>,
     /// The tab used last. New ones open next to it.
     current: Option<EntityId>,
+    /// Has the keyboard when nothing else does, so that shortcuts always work.
+    idle: FocusHandle,
     _search_changed: Subscription,
+    _focus_lost: Subscription,
 }
 
 struct Session {
@@ -63,7 +68,7 @@ struct Session {
 
 /// What a tab shows.
 #[derive(Clone)]
-enum View {
+pub(crate) enum View {
     Terminal(Entity<TerminalView>),
     Files(Entity<FilesView>),
 }
@@ -162,7 +167,24 @@ pub(crate) enum Destination {
     Snippets,
     NewSnippet,
     Snippet(SnippetId),
+    /// Into the terminal used last.
+    Insert(SnippetId),
+    Run(SnippetId),
+    /// Does something with the tab used last.
+    Tab(TabCommand),
     Lock,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum TabCommand {
+    Find,
+    SplitRight,
+    SplitDown,
+    OpenFiles,
+    OpenTerminal,
+    Next,
+    Previous,
+    Close,
 }
 
 impl Workspace {
@@ -190,6 +212,10 @@ impl Workspace {
         skin.set_toggle_button_visible(false, cx);
         dock.update(cx, |dock, cx| dock.set_center_emptiable(true, window, cx));
 
+        let idle = cx.focus_handle();
+        idle.focus(window, cx);
+        let _focus_lost = cx.on_focus_lost(window, Self::focus_lost);
+
         let this = cx.weak_entity();
         window.on_window_should_close(cx, move |window, cx| {
             this.update(cx, |this, cx| this.may_close(window, cx))
@@ -207,7 +233,9 @@ impl Workspace {
             _skin: skin,
             sessions: vec![],
             current: None,
+            idle,
             _search_changed,
+            _focus_lost,
         }
     }
 
@@ -261,6 +289,24 @@ impl Workspace {
             Destination::Snippets => self.open_snippets(window, cx),
             Destination::NewSnippet => self.open_snippet_form(None, window, cx),
             Destination::Snippet(id) => self.open_snippet_form(Some(id), window, cx),
+            Destination::Insert(id) | Destination::Run(id) => {
+                self.page = Page::Home;
+                self.focus_current(window, cx);
+                let snippets = &self.vault.contents().snippets;
+                let snippet = snippets.iter().find(|s| s.id == id);
+                if let (Some(snippet), Some(terminal)) = (snippet, self.current_terminal()) {
+                    let command = snippet.command.clone();
+                    terminal.clone().update(cx, |terminal, cx| match to {
+                        Destination::Run(_) => terminal.run(&command, cx),
+                        _ => terminal.insert(command, window, cx),
+                    });
+                }
+            }
+            Destination::Tab(command) => {
+                self.page = Page::Home;
+                self.focus_current(window, cx);
+                self.on_tab(command, window, cx);
+            }
             Destination::Lock => match self.open_connections(cx) {
                 0 => self.lock_now(window, cx),
                 open => self.confirm(
@@ -445,11 +491,41 @@ impl Workspace {
                 self.sessions.retain(|s| s.view.id() != id);
                 if self.current == Some(id) {
                     self.current = None;
+                    // The tabs are still being changed.
+                    cx.defer_in(window, |this, _, cx| {
+                        let shown = shown_panels(this.dock.read(cx));
+                        let mut ids = this.sessions.iter().map(|s| s.view.id());
+                        if this.current.is_none() {
+                            this.current = ids.find(|id| shown.contains(&PanelId::from(*id)));
+                        }
+                    });
                 }
                 cx.notify();
             }
             SessionEvent::Changed => cx.notify(),
         }
+    }
+
+    fn on_tab(&mut self, command: TabCommand, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(id) = self.current else {
+            return;
+        };
+        let event = match command {
+            TabCommand::Find => {
+                if let Some(terminal) = self.current_terminal().cloned() {
+                    terminal.update(cx, |terminal, cx| terminal.open_find(window, cx));
+                }
+                return;
+            }
+            TabCommand::SplitRight => SessionEvent::Split(Placement::Right),
+            TabCommand::SplitDown => SessionEvent::Split(Placement::Bottom),
+            TabCommand::OpenFiles => SessionEvent::OpenFiles,
+            TabCommand::OpenTerminal => SessionEvent::OpenTerminal,
+            TabCommand::Next => SessionEvent::Step(1),
+            TabCommand::Previous => SessionEvent::Step(-1),
+            TabCommand::Close => SessionEvent::Close,
+        };
+        self.on_session(id, &event, window, cx);
     }
 
     fn close(&mut self, view: &View, window: &mut Window, cx: &mut Context<Self>) {
@@ -488,9 +564,35 @@ impl Workspace {
 
     /// Gives the keyboard back to the tab used last.
     fn focus_current(&self, window: &mut Window, cx: &mut Context<Self>) {
-        let mut views = self.sessions.iter().map(|s| &s.view);
-        if let Some(view) = views.find(|v| Some(v.id()) == self.current) {
+        if let Some(view) = self.current_view() {
             view.focus(window, cx);
+        }
+    }
+
+    /// What had the keyboard is gone, so something else needs it.
+    fn focus_lost(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if window.has_active_dialog(cx) {
+            return;
+        }
+        match self.current_view() {
+            Some(view) if matches!(self.page, Page::Home) => view.focus(window, cx),
+            _ => self.idle.focus(window, cx),
+        }
+    }
+
+    pub(crate) fn current_view(&self) -> Option<&View> {
+        let mut views = self.sessions.iter().map(|s| &s.view);
+        views.find(|v| Some(v.id()) == self.current)
+    }
+
+    pub(crate) fn has_tabs(&self) -> bool {
+        !self.sessions.is_empty()
+    }
+
+    pub(crate) fn current_terminal(&self) -> Option<&Entity<TerminalView>> {
+        match self.current_view()? {
+            View::Terminal(view) => Some(view),
+            View::Files(_) => None,
         }
     }
 
@@ -687,8 +789,17 @@ impl Render for Workspace {
             Page::Snippet { form, .. } => form.clone().into_any_element(),
         };
         div()
+            .key_context(WORKSPACE)
+            .on_action(cx.listener(|this, _: &Palette, window, cx| {
+                this.open_palette(Show::Everything, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &Snippets, window, cx| {
+                this.open_palette(Show::Snippets, window, cx);
+            }))
             .size_full()
             .flex()
+            // Takes no space. Around everything it would take the keyboard with every click.
+            .child(div().track_focus(&self.idle))
             .bg(cx.theme().background)
             .text_color(cx.theme().foreground)
             .child(self.sidebar(cx))

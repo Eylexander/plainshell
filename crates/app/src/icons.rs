@@ -9,7 +9,17 @@ use gpui_kit::{
 
 icon_assets!(
     Extra,
-    [CornerLeftUp, Download, FolderPlus, FolderSymlink, Upload]
+    [
+        Code,
+        CornerLeftUp,
+        Download,
+        FolderPlus,
+        FolderSymlink,
+        KeyRound,
+        Lock,
+        TextCursorInput,
+        Upload
+    ]
 );
 
 /// The toolkit's usual icons, and the few others that the app shows.

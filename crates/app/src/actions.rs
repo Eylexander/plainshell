@@ -25,10 +25,14 @@ actions!(
         Rename,
         Delete,
         Refresh,
-        ToggleHidden
+        ToggleHidden,
+        Palette,
+        Snippets
     ]
 );
 
+/// Everything behind the locked screen.
+pub const WORKSPACE: &str = "Workspace";
 /// The part of the window showing one connection, whatever its state.
 pub const SESSION: &str = "Session";
 /// The terminal in it.
@@ -57,6 +61,11 @@ pub fn init(cx: &mut App) {
     // Not in the field with the path, where these edit text.
     let entries = Some("Files > DataTable");
     cx.bind_keys([
+        KeyBinding::new(
+            pick("cmd-shift-p", "ctrl-shift-p"),
+            Palette,
+            Some(WORKSPACE),
+        ),
         KeyBinding::new(pick("cmd-c", "ctrl-shift-c"), Copy, terminal),
         KeyBinding::new(pick("cmd-v", "ctrl-shift-v"), Paste, terminal),
         KeyBinding::new(pick("cmd-f", "ctrl-shift-f"), Find, session),

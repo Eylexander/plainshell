@@ -11,6 +11,7 @@ mod gate;
 mod host_form;
 pub mod icons;
 mod keys_page;
+mod palette;
 pub mod session;
 mod sidebar;
 mod snippets;
