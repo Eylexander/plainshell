@@ -81,8 +81,8 @@
 
 **Files:** `crates/app/src/snippets/{mod,page,form}.rs`, `crates/app/src/{lib,sidebar,workspace}.rs`; tests `crates/app/tests/snippets.rs`
 
-- [ ] Failing headless tests: add, edit and delete; name and command are required, and the first wrong field gets the keyboard; several lines are kept; unsaved changes ask first; the list is sorted and says when it is empty; what is saved is in the vault after locking
-- [ ] Implement; tests pass; commit
+- [x] Failing headless tests: add, edit and delete; name and command are required, and the first wrong field gets the keyboard; several lines are kept; unsaved changes ask first; the list is sorted and says when it is empty; what is saved is in the vault after locking
+- [x] Implement; tests pass; commit
 
 ### Task 4: Palette, insert and run
 

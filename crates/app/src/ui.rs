@@ -77,6 +77,25 @@ pub fn field(
         .into_any_element()
 }
 
+/// Rows with lines between them, in a frame.
+pub fn rows(rows: impl IntoIterator<Item = AnyElement>, cx: &App) -> AnyElement {
+    div()
+        .v_flex()
+        .border_1()
+        .border_color(cx.theme().border)
+        .rounded(cx.theme().radius)
+        .children(rows.into_iter().enumerate().map(|(i, row)| {
+            div()
+                .px_3()
+                .py_2()
+                .when(i > 0, |row| {
+                    row.border_t_1().border_color(cx.theme().border)
+                })
+                .child(row)
+        }))
+        .into_any_element()
+}
+
 /// A number of bytes, short enough to compare at a glance.
 pub fn size(bytes: u64) -> String {
     const UNITS: [&str; 5] = ["KB", "MB", "GB", "TB", "PB"];

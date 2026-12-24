@@ -4,7 +4,7 @@ use gpui_kit::{
     AnyElement, Context, Entity, EventEmitter, IntoElement, PathPromptOptions, Render, Role,
     ScrollHandle, SharedString, TestSupportExt, Window,
     component::{
-        ActiveTheme, StyledExt,
+        StyledExt,
         button::{Button, ButtonVariants},
         input::{Input, InputState, Textarea, TextareaState},
     },
@@ -223,42 +223,31 @@ impl KeysPage {
                 .child(ui::hint("No keys yet. Import one below.", cx))
                 .into_any_element();
         }
-        div()
-            .v_flex()
-            .border_1()
-            .border_color(cx.theme().border)
-            .rounded(cx.theme().radius)
-            .children(self.keys.iter().enumerate().map(|(i, key)| {
-                let id = key.id;
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_3()
-                    .px_3()
-                    .py_2()
-                    .when(i > 0, |row| {
-                        row.border_t_1().border_color(cx.theme().border)
-                    })
-                    .child(
-                        div()
-                            .v_flex()
-                            .flex_1()
-                            .min_w_0()
-                            .child(div().truncate().font_medium().child(key.name.clone()))
-                            .child(ui::hint(key.algorithm.clone(), cx))
-                            // Never shortened, because people compare all of it.
-                            .child(ui::hint(key.fingerprint.clone(), cx)),
-                    )
-                    .child(
-                        Button::new(SharedString::from(format!("key-delete-{id}")))
-                            .ghost()
-                            .label("Delete")
-                            .on_click(
-                                cx.listener(move |_, _, _, cx| cx.emit(KeysEvent::Delete(id))),
-                            ),
-                    )
-            }))
-            .into_any_element()
+        let rows = self.keys.iter().map(|key| {
+            let id = key.id;
+            div()
+                .flex()
+                .items_center()
+                .gap_3()
+                .child(
+                    div()
+                        .v_flex()
+                        .flex_1()
+                        .min_w_0()
+                        .child(div().truncate().font_medium().child(key.name.clone()))
+                        .child(ui::hint(key.algorithm.clone(), cx))
+                        // Never shortened, because people compare all of it.
+                        .child(ui::hint(key.fingerprint.clone(), cx)),
+                )
+                .child(
+                    Button::new(SharedString::from(format!("key-delete-{id}")))
+                        .ghost()
+                        .label("Delete")
+                        .on_click(cx.listener(move |_, _, _, cx| cx.emit(KeysEvent::Delete(id)))),
+                )
+                .into_any_element()
+        });
+        ui::rows(rows, cx)
     }
 }
 

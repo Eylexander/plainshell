@@ -224,6 +224,7 @@ impl Workspace {
                     .p_2()
                     .border_t_1()
                     .border_color(cx.theme().sidebar_border)
+                    .child(link("snippets", "Snippets", Destination::Snippets))
                     .child(link("keys", "Keys", Destination::Keys))
                     .child(link("lock", "Lock", Destination::Lock)),
             )

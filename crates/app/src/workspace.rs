@@ -4,7 +4,7 @@ use std::{path::PathBuf, rc::Rc, sync::Arc, time::Duration};
 
 use gpui_kit::{
     AnyElement, App, Context, Entity, EntityId, Focusable, FutureExt, IntoElement, Render, Role,
-    SharedString, Subscription, TestSupportExt, Window,
+    ScrollHandle, SharedString, Subscription, TestSupportExt, Window,
     base::{self, Placement},
     component::{
         ActiveTheme, StyledExt, WindowExt,
@@ -19,13 +19,14 @@ use gpui_kit::{
     prelude::*,
 };
 use termirust_ssh::{DEFAULT_TIMEOUT, Identity, SignIn, Target, Zeroizing};
-use termirust_vault::{Auth, Contents, Host, HostId, KeyId, Secret, Vault};
+use termirust_vault::{Auth, Contents, Host, HostId, KeyId, Secret, SnippetId, Vault};
 
 use crate::{
     connection::SessionEvent,
     files::FilesView,
     host_form::{HostForm, HostFormEvent},
     keys_page::{KeysEvent, KeysPage},
+    snippets::SnippetForm,
     terminal::TerminalView,
     ui,
 };
@@ -139,6 +140,15 @@ pub(crate) enum Page {
         page: Entity<KeysPage>,
         _events: Subscription,
     },
+    Snippets {
+        search: Entity<InputState>,
+        scroll: ScrollHandle,
+        _changed: Subscription,
+    },
+    Snippet {
+        form: Entity<SnippetForm>,
+        _events: Subscription,
+    },
 }
 
 #[derive(Clone, Copy)]
@@ -149,6 +159,9 @@ pub(crate) enum Destination {
     Connect(HostId),
     Files(HostId),
     Keys,
+    Snippets,
+    NewSnippet,
+    Snippet(SnippetId),
     Lock,
 }
 
@@ -206,16 +219,21 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         let unsaved = match &self.page {
-            Page::Host { form, .. } => form.update(cx, |form, cx| form.has_changes(cx)),
-            _ => false,
+            Page::Host { form, .. } => form
+                .update(cx, |form, cx| form.has_changes(cx))
+                .then_some("This host has changes that are not saved."),
+            Page::Snippet { form, .. } => form
+                .update(cx, |form, cx| form.has_changes(cx))
+                .then_some("This snippet has changes that are not saved."),
+            _ => None,
         };
-        if !unsaved {
+        let Some(unsaved) = unsaved else {
             self.go(to, window, cx);
             return;
-        }
+        };
         self.confirm(
             "Discard your changes?",
-            "This host has changes that are not saved.",
+            unsaved,
             "Discard",
             move |this, window, cx| this.go(to, window, cx),
             window,
@@ -223,7 +241,7 @@ impl Workspace {
         );
     }
 
-    fn go(&mut self, to: Destination, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn go(&mut self, to: Destination, window: &mut Window, cx: &mut Context<Self>) {
         match to {
             Destination::Home => {
                 self.page = Page::Home;
@@ -240,6 +258,9 @@ impl Workspace {
                 self.open_session(id, Kind::Files, None, window, cx);
             }
             Destination::Keys => self.open_keys(window, cx),
+            Destination::Snippets => self.open_snippets(window, cx),
+            Destination::NewSnippet => self.open_snippet_form(None, window, cx),
+            Destination::Snippet(id) => self.open_snippet_form(Some(id), window, cx),
             Destination::Lock => match self.open_connections(cx) {
                 0 => self.lock_now(window, cx),
                 open => self.confirm(
@@ -592,7 +613,7 @@ impl Workspace {
         });
     }
 
-    fn confirm(
+    pub(crate) fn confirm(
         &self,
         title: impl Into<SharedString>,
         text: impl Into<SharedString>,
@@ -662,6 +683,8 @@ impl Render for Workspace {
             Page::Home => self.dock.clone().into_any_element(),
             Page::Host { form, .. } => form.clone().into_any_element(),
             Page::Keys { page, .. } => page.clone().into_any_element(),
+            Page::Snippets { search, scroll, .. } => self.snippets_page(search, scroll, cx),
+            Page::Snippet { form, .. } => form.clone().into_any_element(),
         };
         div()
             .size_full()

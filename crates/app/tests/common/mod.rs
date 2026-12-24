@@ -16,7 +16,9 @@ use gpui_kit::{
     test::{ClickOptions, TestAppContextExt, TestWindowExt},
 };
 use termirust::{MIN_WINDOW_SIZE, device::Device, session::Session};
-use termirust_vault::{Auth, Contents, DataKey, Host, HostId, KnownServer, Secret, Vault};
+use termirust_vault::{
+    Auth, Contents, DataKey, Host, HostId, KnownServer, Secret, Snippet, SnippetId, Vault,
+};
 
 #[path = "../../../ssh/tests/support/mod.rs"]
 pub mod server;
@@ -514,6 +516,14 @@ pub fn host(name: &str) -> Host {
         auth: Auth::Password(None),
         group: None,
         tags: vec![],
+    }
+}
+
+pub fn snippet(name: &str, command: &str) -> Snippet {
+    Snippet {
+        id: SnippetId::new(),
+        name: name.into(),
+        command: command.into(),
     }
 }
 

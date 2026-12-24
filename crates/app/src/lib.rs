@@ -13,6 +13,7 @@ pub mod icons;
 mod keys_page;
 pub mod session;
 mod sidebar;
+mod snippets;
 mod terminal;
 mod ui;
 mod workspace;
