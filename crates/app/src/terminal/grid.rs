@@ -1,17 +1,21 @@
 //! Draws a terminal's screen.
 
 use gpui_kit::{
-    App, BorderStyle, Bounds, CursorStyle, DispatchPhase, Element, ElementId, ElementInputHandler,
-    Entity, FocusHandle, Font, FontStyle, FontWeight, GlobalElementId, Hitbox, HitboxBehavior,
-    Hsla, InspectorElementId, LayoutId, MouseMoveEvent, MouseUpEvent, Pixels, Point, SharedString,
-    StrikethroughStyle, Style, TextAlign, TextRun, UnderlineStyle, Window, fill, font, outline,
-    point, px, relative, rgb, size,
+    App, BorderStyle, Bounds, ContentMask, Corners, CursorStyle, DispatchPhase, Edges, Element,
+    ElementId, ElementInputHandler, Entity, FocusHandle, Font, FontStyle, FontWeight,
+    GlobalElementId, Hitbox, HitboxBehavior, Hsla, InspectorElementId, LayoutId, MouseMoveEvent,
+    MouseUpEvent, Pixels, Point, SharedString, StrikethroughStyle, Style, TextAlign, TextRun,
+    UnderlineStyle, Window, fill, font, outline, point, px, quad, relative, rgb, size,
+    transparent_black,
 };
 use termirust_terminal::{
     Cell, Cursor, CursorShape, Frame, HighlightKind, Palette, Rgb, Run, Side, Size, Terminal,
 };
 
-use super::TerminalView;
+use super::{
+    TerminalView,
+    lines::{self, CellSize, Shape},
+};
 
 const FONT: &str = if cfg!(target_os = "windows") {
     "Consolas"
@@ -21,8 +25,7 @@ const FONT: &str = if cfg!(target_os = "windows") {
     "DejaVu Sans Mono"
 };
 const FONT_SIZE: Pixels = px(14.);
-/// The natural height of these fonts. Taller rows would leave gaps in lines that programs draw
-/// from top to bottom.
+/// The natural height of these fonts, which programs expect their text and frames to have.
 const LINE_HEIGHT: f32 = 1.17;
 
 pub const PALETTE: Palette = Palette::DARK;
@@ -328,6 +331,91 @@ fn shape(run: &Run, ink: Hsla, cells: &Cells, window: &Window) -> gpui_kit::Shap
 }
 
 fn paint_run(run: &Run, ink: Hsla, cells: &Cells, window: &mut Window, cx: &mut App) {
+    if !run.single
+        && run
+            .text
+            .contains(|c| ('\u{2500}'..='\u{259f}').contains(&c))
+    {
+        let mut rest = run.clone();
+        rest.text = (run.col..)
+            .zip(run.text.chars())
+            .map(|(col, c)| {
+                let drawn = paint_shape(c, cells.at(run.row, col), ink, cells, window);
+                if drawn { ' ' } else { c }
+            })
+            .collect();
+        paint_text(&rest, ink, cells, window, cx);
+    } else {
+        paint_text(run, ink, cells, window, cx);
+    }
+}
+
+/// Draws a line or block character without the font. Returns false if the font has to do it.
+fn paint_shape(
+    c: char,
+    origin: Point<Pixels>,
+    ink: Hsla,
+    cells: &Cells,
+    window: &mut Window,
+) -> bool {
+    let scale = window.scale_factor();
+    let device = |p: Pixels| (f32::from(p) * scale).round() as i32;
+    let at = |x: i32, y: i32| origin + point(px(x as f32 / scale), px(y as f32 / scale));
+    let cell = CellSize {
+        width: device(cells.cell.width),
+        height: device(cells.cell.height),
+        line: (scale.round() as i32).max(1),
+    };
+    match lines::shape(c, cell) {
+        None => return false,
+        Some(Shape::Bars(bars)) => {
+            for bar in bars {
+                let area = Bounds::from_corners(at(bar.left, bar.top), at(bar.right, bar.bottom));
+                window.paint_quad(fill(area, ink));
+            }
+        }
+        Some(Shape::Shade(opacity)) => {
+            let area = Bounds::new(origin, cells.cell);
+            window.paint_quad(fill(area, ink.opacity(opacity)));
+        }
+        Some(Shape::Corner { right, down }) => {
+            // One corner of a frame that is larger than the cell, cut off at the cell's edges.
+            let (x, y) = cell.middle();
+            let (reach, line) = (cell.height * 2, cell.line);
+            let left = if right { x } else { x + line - reach };
+            let top = if down { y } else { y + line - reach };
+            let area = Bounds::from_corners(at(left, top), at(left + reach, top + reach));
+            let radius = px(cell.width as f32 / 2. / scale);
+            let on = |yes: bool, size: Pixels| if yes { size } else { px(0.) };
+            let thick = px(line as f32 / scale);
+            let frame = quad(
+                area,
+                Corners {
+                    top_left: on(right && down, radius),
+                    top_right: on(!right && down, radius),
+                    bottom_left: on(right && !down, radius),
+                    bottom_right: on(!right && !down, radius),
+                },
+                transparent_black(),
+                Edges {
+                    left: on(right, thick),
+                    right: on(!right, thick),
+                    top: on(down, thick),
+                    bottom: on(!down, thick),
+                },
+                ink,
+                BorderStyle::Solid,
+            );
+            let bounds = Bounds::new(origin, cells.cell);
+            window.with_content_mask(Some(ContentMask { bounds }), |window| {
+                window.paint_quad(frame);
+            });
+        }
+    }
+    true
+}
+
+fn paint_text(run: &Run, ink: Hsla, cells: &Cells, window: &mut Window, cx: &mut App) {
     let line = shape(run, ink, cells, window);
     let origin = cells.at(run.row, run.col);
     // Fails only if the graphics device was lost, and then the next frame draws it again.

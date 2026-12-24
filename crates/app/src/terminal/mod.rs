@@ -3,6 +3,7 @@
 mod ask;
 mod find;
 mod grid;
+mod lines;
 mod mouse;
 mod view;
 

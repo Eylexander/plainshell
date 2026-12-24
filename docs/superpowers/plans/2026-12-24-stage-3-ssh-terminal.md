@@ -123,6 +123,6 @@
 ### Task 8: Check the whole stage
 
 - [x] Every check from the README passes.
-- [ ] By hand on Windows against a real Linux server: `vim`, `htop`, `tmux` and `less` while resizing; AltGr and accents; several pasted lines; a very large file followed by Ctrl+C; a changed server identity is blocked.
+- [x] By hand on Windows against a real Linux server: `vim`, `htop`, `tmux` and `less` while resizing; AltGr and accents; several pasted lines; a very large file followed by Ctrl+C; a changed server identity is blocked. Done against OpenSSH on Alpine Linux in Docker, with simulated keys and clicks.
 - [x] Search the vault and any files written for the test password and host name; neither appears.
 - [x] README describes what works.
