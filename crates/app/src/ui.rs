@@ -1,11 +1,49 @@
 //! Small pieces shared by several screens.
 
 use gpui_kit::{
-    AnyElement, App, IntoElement, Role, SharedString, TestSupportExt,
-    component::{ActiveTheme, StyledExt},
+    AnyElement, App, IntoElement, Role, ScrollHandle, SharedString, TestSupportExt,
+    component::{ActiveTheme, StyledExt, scroll::ScrollableElement},
     div,
     prelude::*,
+    px,
 };
+
+/// A page whose fields scroll while its actions stay in reach at the bottom.
+pub fn page(
+    scroll: &ScrollHandle,
+    fields: impl IntoElement,
+    actions: impl IntoElement,
+    cx: &App,
+) -> AnyElement {
+    let width = px(560.);
+    div()
+        .v_flex()
+        .size_full()
+        .child(
+            div()
+                .relative()
+                .flex_1()
+                .min_h_0()
+                .child(
+                    div()
+                        .id("page")
+                        .test_support()
+                        .size_full()
+                        .overflow_y_scroll()
+                        .track_scroll(scroll)
+                        .child(div().w_full().max_w(width).p_6().child(fields)),
+                )
+                .vertical_scrollbar(scroll),
+        )
+        .child(
+            div()
+                .flex_none()
+                .border_t_1()
+                .border_color(cx.theme().border)
+                .child(div().w_full().max_w(width).px_6().py_3().child(actions)),
+        )
+        .into_any_element()
+}
 
 /// An error next to the thing that caused it, announced by screen readers.
 pub fn error(id: impl Into<SharedString>, text: impl Into<SharedString>, cx: &App) -> AnyElement {

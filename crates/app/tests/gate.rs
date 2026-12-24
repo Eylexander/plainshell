@@ -4,7 +4,7 @@ use common::{Harness, PASSWORD};
 use gpui_kit::{TestAppContext, test::TestWindowExt};
 use termirust_vault::{Secret, Vault};
 
-fn existing_vault(path: &std::path::PathBuf, _: &common::MemoryStore) {
+fn existing_vault(path: &std::path::Path, _: &common::MemoryStore) {
     Vault::create(path, &Secret::new(PASSWORD.into())).unwrap();
 }
 
@@ -107,7 +107,8 @@ async fn outdated_remembered_key_falls_back_to_password(cx: &mut TestAppContext)
         None,
         "nothing is wrong with the vault"
     );
-    h.fill("gate-password", PASSWORD);
+    // Typing works straight away, without clicking the field first.
+    h.ui(|window, cx| window.input(PASSWORD, cx));
     h.click("gate-submit");
     h.wait_for("new-host").await;
 }
