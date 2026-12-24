@@ -29,6 +29,8 @@ pub enum SessionEvent {
     /// Answered by connecting again, using what is saved by now.
     Reconnect,
     Edit,
+    OpenFiles,
+    OpenTerminal,
     /// Another terminal next to this one.
     Split(Placement),
     /// Move to another tab: 1 for the next one, -1 for the one before.

@@ -92,7 +92,7 @@ async fn remembers_only_when_asked(cx: &mut TestAppContext) {
 async fn outdated_remembered_key_falls_back_to_password(cx: &mut TestAppContext) {
     let mut h = Harness::start(cx, |path, store| {
         let mut vault = Vault::create(path, &Secret::new("first password".into())).unwrap();
-        termirust::device::KeyStore::store(store, vault.data_key()).unwrap();
+        termirust::device::Device::store(store, vault.data_key()).unwrap();
         vault
             .change_password(
                 &Secret::new("first password".into()),

@@ -119,6 +119,8 @@ pub type Answer<T> = Pin<Box<dyn Future<Output = Result<T, FileError>> + Send>>;
 #[derive(Clone)]
 pub struct Files {
     pub(super) remote: Arc<OnceLock<Remote>>,
+    /// How many transfers are running or cleaning up.
+    pub(super) copying: Arc<watch::Sender<usize>>,
     _running: Arc<watch::Sender<()>>,
 }
 
@@ -130,6 +132,7 @@ pub fn open_files(target: Target) -> (Files, Receiver<Event>) {
     let running = supervise(events, |asker| run(target, remote.clone(), asker));
     let files = Files {
         remote,
+        copying: Arc::new(watch::channel(0).0),
         _running: Arc::new(running),
     };
     (files, happened)
@@ -186,6 +189,15 @@ impl Files {
     pub fn home(&self) -> RemotePath {
         let remote = self.remote.get();
         remote.map_or_else(RemotePath::root, |r| r.home.clone())
+    }
+
+    /// Waits until every transfer has ended, including those that were cancelled and still have to
+    /// remove what they left.
+    pub fn idle(&self) -> impl Future<Output = ()> + Send + use<> {
+        let mut copying = self.copying.subscribe();
+        async move {
+            let _ = copying.wait_for(|copying| *copying == 0).await;
+        }
     }
 
     fn work<T, F>(&self, job: impl FnOnce(Arc<SftpSession>) -> F) -> Answer<T>

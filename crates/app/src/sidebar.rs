@@ -102,7 +102,7 @@ impl Workspace {
     }
 
     /// These show before anything is clicked, so a double-click never lands on something new.
-    fn host_buttons(&self, id: HostId, cx: &Context<Self>) -> [Button; 2] {
+    fn host_buttons(&self, id: HostId, cx: &Context<Self>) -> [Button; 3] {
         let button = |name: &str, label: &'static str, icon: IconName, to: Destination| {
             Button::new(SharedString::from(format!("{name}-{id}")))
                 .ghost()
@@ -119,6 +119,7 @@ impl Workspace {
         let terminal = IconName::SquareTerminal;
         [
             button("connect", "Connect", terminal, Destination::Connect(id)),
+            button("files", "Files", IconName::Folder, Destination::Files(id)),
             button("edit", "Edit", IconName::Settings2, Destination::Host(id)),
         ]
     }

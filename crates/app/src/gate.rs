@@ -16,13 +16,13 @@ use gpui_kit::{
 };
 use termirust_vault::{MIN_PASSWORD_CHARS, Secret, Vault, VaultError};
 
-use crate::{device::KeyStore, ui};
+use crate::{device::Device, ui};
 
 type Opened = dyn Fn(Vault, bool, &mut Window, &mut App);
 
 pub struct Gate {
     path: PathBuf,
-    store: Rc<dyn KeyStore>,
+    store: Rc<dyn Device>,
     opened: Rc<Opened>,
     /// Whether there is no vault yet.
     create: bool,
@@ -37,7 +37,7 @@ pub struct Gate {
 impl Gate {
     pub fn new(
         path: PathBuf,
-        store: Rc<dyn KeyStore>,
+        store: Rc<dyn Device>,
         opened: impl Fn(Vault, bool, &mut Window, &mut App) + 'static,
         window: &mut Window,
         cx: &mut Context<Self>,

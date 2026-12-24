@@ -10,11 +10,12 @@ use std::{
 };
 
 use gpui_kit::{
-    AnyWindowHandle, App, AppContext, Bounds, ClipboardItem, ElementId, Entity, Pixels, Point,
-    ScrollDelta, TestAppContext, VisualTestContext, Window, WindowBounds, WindowOptions, point, px,
-    test::{TestAppContextExt, TestWindowExt},
+    AnyWindowHandle, App, AppContext, Bounds, ClipboardItem, ElementId, Entity, MouseButton,
+    Pixels, Point, ScrollDelta, TestAppContext, VisualTestContext, Window, WindowBounds,
+    WindowOptions, point, px,
+    test::{ClickOptions, TestAppContextExt, TestWindowExt},
 };
-use termirust::{MIN_WINDOW_SIZE, device::KeyStore, session::Session};
+use termirust::{MIN_WINDOW_SIZE, device::Device, session::Session};
 use termirust_vault::{Auth, Contents, DataKey, Host, HostId, KnownServer, Secret, Vault};
 
 #[path = "../../../ssh/tests/support/mod.rs"]
@@ -23,11 +24,11 @@ use server::TestServer;
 
 pub const PASSWORD: &str = "correct horse battery";
 
-/// Stands in for the credential store, so tests never touch the real one.
+/// Stands in for this device, so tests touch neither the real credential store nor real files.
 #[derive(Default)]
-pub struct MemoryStore(pub Mutex<Option<DataKey>>);
+pub struct MemoryStore(pub Mutex<Option<DataKey>>, pub PathBuf);
 
-impl KeyStore for MemoryStore {
+impl Device for MemoryStore {
     fn store(&self, key: &DataKey) -> Result<(), String> {
         *self.0.lock().unwrap() = Some(key.clone());
         Ok(())
@@ -38,6 +39,9 @@ impl KeyStore for MemoryStore {
     fn forget(&self) -> Result<(), String> {
         *self.0.lock().unwrap() = None;
         Ok(())
+    }
+    fn home(&self) -> PathBuf {
+        self.1.clone()
     }
 }
 
@@ -56,7 +60,9 @@ impl Harness {
         let cx = cx.clone();
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("vault.trv");
-        let store = Rc::new(MemoryStore::default());
+        let home = dir.path().join("home");
+        fs::create_dir(&home).unwrap();
+        let store = Rc::new(MemoryStore(Mutex::default(), home));
         prepare(&path, &store);
 
         // Connections run on real threads, which tests forbid by default.
@@ -86,6 +92,9 @@ impl Harness {
         };
         // The text on a terminal is only collected while a screen reader could ask for it.
         VisualTestContext::from_window(window, &harness.cx).simulate_accessibility_activation();
+        // Only the window in use tells its parts when they get or lose the keyboard.
+        harness.ui(|window, _| window.activate_window());
+        harness.settle();
         harness.ui(|_, _| ());
         harness
     }
@@ -202,6 +211,24 @@ impl Harness {
         self.ui(|window, _| window.try_find(id).is_some())
     }
 
+    /// Asks the window to close, as its title bar does. Returns whether it may right away.
+    pub fn close_window(&mut self) -> bool {
+        VisualTestContext::from_window(self.window, &self.cx).simulate_close()
+    }
+
+    pub fn is_open(&self) -> bool {
+        self.cx.windows().contains(&self.window)
+    }
+
+    pub fn wait_closed(&mut self) {
+        let start = Instant::now();
+        while self.is_open() {
+            assert!(start.elapsed() < Duration::from_secs(10), "still open");
+            self.cx.run_until_parked();
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
     /// Waits for something that depends on a real server, in real time.
     pub fn wait_until(&mut self, what: &str, mut done: impl FnMut(&mut Window) -> bool) {
         let start = Instant::now();
@@ -300,6 +327,154 @@ impl Harness {
         self.wait_screens(text, |shown| matches!(shown, [one] if one.contains(text)));
     }
 
+    /// The folder that stands in for the user's own.
+    pub fn home(&self) -> PathBuf {
+        self.store.1.clone()
+    }
+
+    /// Opens a host's files and waits for both sides.
+    pub fn open_files(&mut self, host: &Host) {
+        self.click(row(host));
+        self.click(format!("files-{}", host.id));
+        self.wait_path(Side::Remote, server::sftp::HOME);
+        let home = self.home().display().to_string();
+        self.wait_path(Side::Local, &home);
+    }
+
+    /// The rows of a side as a screen reader names them.
+    pub fn rows(window: &mut Window, side: Side) -> Vec<String> {
+        if window.try_find(side.id()).is_none() {
+            return vec![];
+        }
+        let pane = window.within(side.id());
+        let rows = (0usize..).map_while(|row| pane.try_find(("row", row)));
+        rows.map(|row| row.label().unwrap_or_default().to_owned())
+            .collect()
+    }
+
+    pub fn names(&mut self, side: Side) -> Vec<String> {
+        self.ui(|window, _| Self::rows(window, side))
+    }
+
+    /// The names alone, without what kind of thing they are.
+    pub fn short_names(&mut self, side: Side) -> Vec<String> {
+        let names = self.names(side).into_iter();
+        names
+            .map(|name| name.split(", ").next().unwrap().to_owned())
+            .collect()
+    }
+
+    pub fn wait_names(&mut self, side: Side, expected: &[&str]) {
+        let what = format!("{expected:?}");
+        self.wait_until(&what, |window| Self::rows(window, side) == expected);
+    }
+
+    pub fn wait_label(&mut self, id: &'static str, expected: &str) {
+        self.wait_until(expected, |window| {
+            window
+                .try_find(id)
+                .is_some_and(|e| e.label() == Some(expected))
+        });
+    }
+
+    /// The text of a field.
+    pub fn field(&mut self, id: impl Into<ElementId>) -> String {
+        self.ui(|window, _| window.find(id).value().unwrap_or_default().to_owned())
+    }
+
+    /// The folder that a side shows.
+    pub fn path(&mut self, side: Side) -> String {
+        self.ui(|window, _| {
+            let pane = window.within(side.id());
+            pane.find("path").value().unwrap_or_default().to_owned()
+        })
+    }
+
+    pub fn wait_path(&mut self, side: Side, expected: &str) {
+        self.wait_until(expected, |window| {
+            if window.try_find(side.id()).is_none() {
+                return false;
+            }
+            let pane = window.within(side.id());
+            pane.try_find("path")
+                .is_some_and(|path| path.value() == Some(expected))
+        });
+    }
+
+    pub fn summary(&mut self, side: Side) -> String {
+        self.ui(|window, _| {
+            let pane = window.within(side.id());
+            pane.find("summary").label().unwrap_or_default().to_owned()
+        })
+    }
+
+    pub fn click_in(&mut self, side: Side, id: impl Into<ElementId>) {
+        self.ui(|window, cx| window.within(side.id()).click(id, cx));
+        self.settle();
+    }
+
+    pub fn fill_in(&mut self, side: Side, id: impl Into<ElementId>, text: &str) {
+        self.click_in(side, id);
+        self.ui(|window, cx| {
+            window.press(
+                if cfg!(target_os = "macos") {
+                    "cmd-a"
+                } else {
+                    "ctrl-a"
+                },
+                cx,
+            );
+            window.input(text, cx);
+        });
+    }
+
+    fn row_of(&mut self, side: Side, name: &str) -> (&'static str, usize) {
+        let names = self.short_names(side);
+        let row = names.iter().position(|shown| shown == name);
+        (
+            "row",
+            row.unwrap_or_else(|| panic!("{name} is not in {names:?}")),
+        )
+    }
+
+    pub fn click_row(&mut self, side: Side, name: &str, clicks: usize) {
+        let row = self.row_of(side, name);
+        self.ui(|window, cx| {
+            let mut pane = window.within(side.id());
+            if clicks == 2 {
+                pane.double_click(row, cx);
+            } else {
+                pane.click(row, cx);
+            }
+        });
+        self.settle();
+    }
+
+    pub fn right_click_row(&mut self, side: Side, name: &str) {
+        let row = self.row_of(side, name);
+        self.ui(|window, cx| window.within(side.id()).right_click(row, cx));
+    }
+
+    pub fn right_click_at(&mut self, at: Point<Pixels>) {
+        let corner = self.ui(|window, _| window.find("terminal").bounds().origin);
+        self.ui(|window, cx| {
+            let options = ClickOptions::new()
+                .with_button(MouseButton::Right)
+                .with_offset(at - corner);
+            window.click_with_options("terminal", options, cx);
+        });
+    }
+
+    /// Gives a side the keyboard by clicking the empty part of its list.
+    pub fn focus_side(&mut self, side: Side) {
+        self.ui(|window, cx| {
+            let mut pane = window.within(side.id());
+            let size = pane.find("table").bounds().size;
+            pane.click_at("table", point(size.width / 2., size.height - px(20.)), cx);
+        });
+        self.settle();
+    }
+
     /// What is on disk, read after locking.
     pub async fn saved(&mut self) -> Contents {
         self.click("lock");
@@ -310,6 +485,22 @@ impl Harness {
         self.wait_for("gate-submit").await;
         let vault = Vault::open(&self.path, &Secret::new(PASSWORD.into())).unwrap();
         vault.contents().clone()
+    }
+}
+
+/// The two halves of a files tab.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Side {
+    Local,
+    Remote,
+}
+
+impl Side {
+    fn id(self) -> &'static str {
+        match self {
+            Self::Local => "local",
+            Self::Remote => "remote",
+        }
     }
 }
 

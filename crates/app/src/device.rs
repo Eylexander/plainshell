@@ -1,22 +1,27 @@
-//! Where this device keeps the vault, and the key that unlocks it without a password.
+//! What the app needs from this device: where it keeps the vault, the key that unlocks it without a
+//! password, and where the user's own files are.
 
 use std::path::PathBuf;
 
+use termirust_ssh::files::local;
 use termirust_vault::{DataKey, remember};
 
-/// The operating system's credential store, or a stand-in for tests.
-pub trait KeyStore {
+/// This device, or a stand-in for tests.
+pub trait Device {
+    /// Keeps the key in the operating system's credential store.
     fn store(&self, key: &DataKey) -> Result<(), String>;
     /// `None` when nothing usable is stored.
     fn recall(&self) -> Option<DataKey>;
     fn forget(&self) -> Result<(), String>;
+    /// The folder that files tabs start in.
+    fn home(&self) -> PathBuf;
 }
 
-pub struct SystemStore {
+pub struct ThisDevice {
     pub vault: PathBuf,
 }
 
-impl KeyStore for SystemStore {
+impl Device for ThisDevice {
     fn store(&self, key: &DataKey) -> Result<(), String> {
         remember::store(&self.vault, key).map_err(|e| e.to_string())
     }
@@ -27,6 +32,10 @@ impl KeyStore for SystemStore {
 
     fn forget(&self) -> Result<(), String> {
         remember::forget(&self.vault).map_err(|e| e.to_string())
+    }
+
+    fn home(&self) -> PathBuf {
+        local::home()
     }
 }
 

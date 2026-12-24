@@ -77,6 +77,23 @@ pub fn field(
         .into_any_element()
 }
 
+/// A number of bytes, short enough to compare at a glance.
+pub fn size(bytes: u64) -> String {
+    const UNITS: [&str; 5] = ["KB", "MB", "GB", "TB", "PB"];
+    if bytes < 1024 {
+        return format!("{bytes} B");
+    }
+    let mut size = bytes as f64 / 1024.;
+    let mut unit = 0;
+    // Rounding must not give 1024 of anything.
+    while size >= 1023.5 && unit + 1 < UNITS.len() {
+        size /= 1024.;
+        unit += 1;
+    }
+    let decimals = usize::from(size < 9.95);
+    format!("{size:.decimals$} {}", UNITS[unit])
+}
+
 /// Secondary text.
 pub fn hint(text: impl Into<SharedString>, cx: &App) -> AnyElement {
     div()
@@ -84,4 +101,26 @@ pub fn hint(text: impl Into<SharedString>, cx: &App) -> AnyElement {
         .text_color(cx.theme().muted_foreground)
         .child(text.into())
         .into_any_element()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::size;
+
+    #[test]
+    fn sizes_are_short() {
+        let shown = [
+            (0, "0 B"),
+            (1023, "1023 B"),
+            (1024, "1.0 KB"),
+            (1536, "1.5 KB"),
+            (10 * 1024, "10 KB"),
+            (1024 * 1024 - 1, "1.0 MB"),
+            (3 << 30, "3.0 GB"),
+            (u64::MAX, "16384 PB"),
+        ];
+        for (bytes, text) in shown {
+            assert_eq!(size(bytes), text);
+        }
+    }
 }

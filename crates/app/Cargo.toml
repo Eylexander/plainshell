@@ -11,6 +11,7 @@ publish.workspace = true
 async-channel.workspace = true
 directories.workspace = true
 gpui-kit.workspace = true
+jiff.workspace = true
 termirust-ssh.workspace = true
 termirust-terminal.workspace = true
 termirust-vault.workspace = true

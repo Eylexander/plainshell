@@ -97,17 +97,17 @@
 
 ### Task 5: Browsing in the app
 
-**Files:** `crates/app/src/files/{mod,view,pane,list}.rs`, `crates/app/src/{actions,device,sidebar,workspace}.rs`; test `crates/app/tests/files.rs`
+**Files:** `crates/app/src/files/{mod,view,pane,list,name}.rs`, `crates/app/src/{actions,device,icons,sidebar,workspace}.rs`; test `crates/app/tests/files.rs`
 
-- [ ] Failing headless tests: the Files button shows both sides; double-click and Enter open a folder, Backspace and Up go back; a typed path opens, and a wrong one keeps the list and shows why; sorting keeps folders first; hidden files are counted, then shown; new folder, rename and delete on both sides, with delete asking first; a late answer is ignored; unknown and changed identities show the same screens as a terminal; Files and terminal tabs sit side by side and Ctrl+Tab moves between them.
-- [ ] Implement; tests pass; commit.
+- [x] Failing headless tests: the Files button shows both sides; double-click and Enter open a folder, Backspace and Up go back; a typed path opens, and a wrong one keeps the list and shows why; sorting keeps folders first; hidden files are counted, then shown; new folder, rename and delete on both sides, with delete asking first; a late answer is ignored; unknown and changed identities show the same screens as a terminal; Files and terminal tabs sit side by side and Ctrl+Tab moves between them.
+- [x] Implement; tests pass; commit.
 
 ### Task 6: Queue in the app
 
 **Files:** `crates/app/src/files/{queue,view}.rs`; test `crates/app/tests/transfers.rs`
 
-- [ ] Failing headless tests: upload and download from the buttons and by double-click; several files run one after another; progress is shown; cancel leaves nothing behind and the next one starts; existing files ask first, and Cancel replaces nothing; a failed transfer shows why and Retry finishes it, also after reconnecting; clearing finished rows; closing a tab during a transfer asks first; the other side refreshes when something arrives.
-- [ ] Implement; tests pass; commit.
+- [x] Failing headless tests: upload and download from the buttons and by double-click; several files run one after another; progress is shown; cancel leaves nothing behind and the next one starts; existing files ask first, and Cancel replaces nothing; a failed transfer shows why and Retry finishes it, also after reconnecting; clearing finished rows; closing a tab during a transfer asks first; the other side refreshes when something arrives.
+- [x] Implement; tests pass; commit.
 
 ### Task 7: Check the whole stage
 

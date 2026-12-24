@@ -97,12 +97,21 @@ fn drives() -> Vec<Entry<PathBuf>> {
         .collect()
 }
 
+/// Whether things can be added to a folder and changed in it. That is not so for the list of
+/// drives.
+pub fn can_change(folder: &Path) -> bool {
+    folder.is_absolute()
+}
+
 /// Whether something is there, links to nothing included.
 pub fn exists(path: &Path) -> bool {
     fs::symlink_metadata(path).is_ok()
 }
 
 pub fn create_folder(folder: &Path, name: &str) -> Result<(), FileError> {
+    if !can_change(folder) {
+        return Err(FileError::Denied);
+    }
     if !usable_name(name) {
         return Err(FileError::BadName);
     }
@@ -110,6 +119,9 @@ pub fn create_folder(folder: &Path, name: &str) -> Result<(), FileError> {
 }
 
 pub fn rename(path: &Path, name: &str) -> Result<(), FileError> {
+    if !is_inside_a_folder(path) {
+        return Err(FileError::Denied);
+    }
     if !usable_name(name) {
         return Err(FileError::BadName);
     }
@@ -125,8 +137,16 @@ pub fn rename(path: &Path, name: &str) -> Result<(), FileError> {
     Ok(fs::rename(path, to)?)
 }
 
+/// Whether this is something in a folder, and not a whole drive.
+fn is_inside_a_folder(path: &Path) -> bool {
+    path.is_absolute() && path.file_name().is_some()
+}
+
 /// Deletes a file, or a folder with everything in it, for good. Links are never followed.
 pub fn delete(path: &Path) -> Result<(), FileError> {
+    if !is_inside_a_folder(path) {
+        return Err(FileError::Denied);
+    }
     let own = fs::symlink_metadata(path)?;
     let result = if own.is_dir() {
         fs::remove_dir_all(path)
@@ -180,7 +200,7 @@ fn usable_on_windows(name: &str) -> bool {
 /// Where something from a server goes in a folder, or `None` if this computer cannot use its name.
 pub fn place_for(folder: &Path, file: &RemotePath) -> Option<PathBuf> {
     let name = std::str::from_utf8(file.name_bytes()).ok()?;
-    usable_name(name).then(|| folder.join(name))
+    (can_change(folder) && usable_name(name)).then(|| folder.join(name))
 }
 
 #[cfg(test)]

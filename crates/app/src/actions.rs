@@ -15,7 +15,17 @@ actions!(
         NextTab,
         PreviousTab,
         PageUp,
-        PageDown
+        PageDown,
+        OpenFiles,
+        OpenTerminal,
+        OpenEntry,
+        Send,
+        FolderUp,
+        NewFolder,
+        Rename,
+        Delete,
+        Refresh,
+        ToggleHidden
     ]
 );
 
@@ -29,6 +39,9 @@ pub const LIVE_TERMINAL: &str = "Terminal Live";
 /// The bar for finding text.
 pub const FIND: &str = "Find";
 
+/// One side of a files tab.
+pub const FILES: &str = "Files";
+
 const fn pick(mac: &'static str, other: &'static str) -> &'static str {
     if cfg!(target_os = "macos") {
         mac
@@ -41,6 +54,8 @@ pub fn init(cx: &mut App) {
     let session = Some(SESSION);
     let terminal = Some(TERMINAL);
     let live = Some("Live");
+    // Not in the field with the path, where these edit text.
+    let entries = Some("Files > DataTable");
     cx.bind_keys([
         KeyBinding::new(pick("cmd-c", "ctrl-shift-c"), Copy, terminal),
         KeyBinding::new(pick("cmd-v", "ctrl-shift-v"), Paste, terminal),
@@ -54,6 +69,11 @@ pub fn init(cx: &mut App) {
         KeyBinding::new("ctrl-shift-tab", PreviousTab, session),
         KeyBinding::new("shift-pageup", PageUp, terminal),
         KeyBinding::new("shift-pagedown", PageDown, terminal),
+        KeyBinding::new("enter", OpenEntry, entries),
+        KeyBinding::new("backspace", FolderUp, entries),
+        KeyBinding::new("f2", Rename, entries),
+        KeyBinding::new("delete", Delete, entries),
+        KeyBinding::new("f5", Refresh, Some(FILES)),
         // The window uses these to move focus and copy text. Here they belong to the server.
         KeyBinding::new("tab", NoAction, live),
         KeyBinding::new("shift-tab", NoAction, live),

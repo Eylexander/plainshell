@@ -30,8 +30,8 @@ use super::{
 };
 use crate::{
     actions::{
-        Close, Copy, Find, LIVE_TERMINAL, NextTab, PageDown, PageUp, Paste, PreviousTab, SESSION,
-        SplitDown, SplitRight, TERMINAL,
+        Close, Copy, Find, LIVE_TERMINAL, NextTab, OpenFiles, PageDown, PageUp, Paste, PreviousTab,
+        SESSION, SplitDown, SplitRight, TERMINAL,
     },
     connection::{Connection, ConnectionEvent, SessionEvent, tab_title},
 };
@@ -421,6 +421,7 @@ fn menu(entries: PopupMenu, terminal: &FocusHandle) -> PopupMenu {
         .separator()
         .menu("Split right", Box::new(SplitRight))
         .menu("Split down", Box::new(SplitDown))
+        .menu("Open files", Box::new(OpenFiles))
 }
 
 impl Focusable for TerminalView {
@@ -485,6 +486,7 @@ impl Render for TerminalView {
             .on_action(cx.listener(|_, _: &SplitDown, _, cx| {
                 cx.emit(SessionEvent::Split(Placement::Bottom));
             }))
+            .on_action(cx.listener(|_, _: &OpenFiles, _, cx| cx.emit(SessionEvent::OpenFiles)))
             .on_action(cx.listener(|this, _: &Find, window, cx| this.open_find(window, cx)))
             .on_action(cx.listener(|_, _: &NextTab, _, cx| cx.emit(SessionEvent::Step(1))))
             .on_action(cx.listener(|_, _: &PreviousTab, _, cx| cx.emit(SessionEvent::Step(-1))))

@@ -37,6 +37,8 @@ struct Item {
 pub struct Disk {
     items: Mutex<BTreeMap<Vec<u8>, Item>>,
     refused: Mutex<HashSet<Vec<u8>>>,
+    /// Folders that are only listed once they are released.
+    slow: watch::Sender<HashSet<Vec<u8>>>,
     /// Names that a well-behaved server would never list, by folder.
     odd: Mutex<Vec<(Vec<u8>, Vec<u8>)>>,
     /// How many bytes of file contents may pass before the server waits.
@@ -50,6 +52,7 @@ impl Default for Disk {
         let disk = Self {
             items: Default::default(),
             refused: Default::default(),
+            slow: watch::channel(HashSet::new()).0,
             odd: Default::default(),
             limit: watch::channel(u64::MAX).0,
             moved: AtomicU64::new(0),
@@ -152,6 +155,14 @@ impl Disk {
         self.refused.lock().unwrap().clear();
     }
 
+    /// Makes listing a folder wait until [`Disk::release`].
+    pub fn hold_listing(&self, path: &str) {
+        let path = Self::full(path.as_bytes());
+        self.slow.send_modify(|slow| {
+            slow.insert(path);
+        });
+    }
+
     /// Lets this many more bytes of file contents pass, and then stops answering.
     pub fn hold_after(&self, bytes: u64) {
         self.limit.send_replace(self.moved.load(SeqCst) + bytes);
@@ -159,6 +170,7 @@ impl Disk {
 
     pub fn release(&self) {
         self.limit.send_replace(u64::MAX);
+        self.slow.send_replace(HashSet::new());
     }
 
     /// Whether the server is holding an answer back.
@@ -401,6 +413,8 @@ impl Handler for Sftp {
     async fn opendir(&mut self, id: u32, path: SftpString) -> Result<Handle, StatusCode> {
         let path = self.disk.real(path.as_bytes())?;
         self.disk.check(&path)?;
+        let mut slow = self.disk.slow.subscribe();
+        let _ = slow.wait_for(|slow| !slow.contains(&path)).await;
         if self.disk.get(&path) != Some(Node::Folder) {
             return Err(StatusCode::NoSuchFile);
         }

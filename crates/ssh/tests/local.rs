@@ -84,7 +84,7 @@ fn deletes_folders_with_their_contents() {
 
 #[test]
 fn names_from_a_server_stay_in_their_folder() {
-    let folder = Path::new("folder");
+    let folder = &std::env::temp_dir();
     let place = |name: &str| local::place_for(folder, &RemotePath::typed(name));
     assert_eq!(place("/x/file.txt"), Some(folder.join("file.txt")));
     assert_eq!(place("/x/.."), None);
@@ -94,4 +94,25 @@ fn names_from_a_server_stay_in_their_folder() {
             assert_eq!(place(name), None, "{name}");
         }
     }
+}
+
+#[test]
+fn whole_drives_and_relative_paths_cannot_be_changed() {
+    let mut drive = std::env::temp_dir();
+    while drive.pop() {
+        if drive.parent().is_none() {
+            break;
+        }
+    }
+    // Nothing here would do harm if the check were missing: the names do not exist.
+    for path in ["", "missing-a7c1", "missing-a7c1/b"] {
+        let path = Path::new(path);
+        assert_eq!(local::delete(path), Err(FileError::Denied), "{path:?}");
+        assert_eq!(local::rename(path, "x"), Err(FileError::Denied), "{path:?}");
+        assert_eq!(local::create_folder(path, "x"), Err(FileError::Denied));
+        assert_eq!(local::place_for(path, &RemotePath::typed("/a/x")), None);
+    }
+    // Only asked to rename, never to delete.
+    assert_eq!(local::rename(&drive, "x"), Err(FileError::Denied));
+    assert!(!local::can_change(Path::new("")) && local::can_change(&drive));
 }

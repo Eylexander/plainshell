@@ -246,6 +246,21 @@ fn cancelling_by_disconnecting_cleans_up_first() {
 }
 
 #[test]
+fn being_idle_includes_cleaning_up() {
+    let s = setup();
+    let disk = s.c.server.disk();
+    wait(s.c.files.idle());
+    fs::write(s.local("up"), pattern(1_000_000)).unwrap();
+    let transfer = halfway(&s, &s.c.files, s.up("up"));
+    assert!(!disk.paths().is_empty());
+    drop(transfer);
+    let idle = s.c.files.idle();
+    disk.release();
+    wait(idle);
+    assert!(disk.paths().is_empty());
+}
+
+#[test]
 fn a_lost_connection_leaves_no_half_files() {
     let s = setup();
     let disk = s.c.server.disk();

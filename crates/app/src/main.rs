@@ -4,11 +4,12 @@
 use std::rc::Rc;
 
 use gpui_kit::{
-    AppContext, Bounds, TitlebarOptions, WindowBounds, WindowOptions, application, assets, px, size,
+    AppContext, Bounds, TitlebarOptions, WindowBounds, WindowOptions, application, px, size,
 };
 use termirust::{
     MIN_WINDOW_SIZE,
-    device::{SystemStore, vault_path},
+    device::{ThisDevice, vault_path},
+    icons::Icons,
     session::Session,
 };
 
@@ -19,7 +20,7 @@ fn main() {
         );
         std::process::exit(1);
     };
-    application().with_assets(assets::Assets).run(move |cx| {
+    application().with_assets(Icons).run(move |cx| {
         termirust::init(cx);
 
         let bounds = Bounds::centered(None, size(px(1200.), px(760.)), cx);
@@ -33,10 +34,10 @@ fn main() {
             ..Default::default()
         };
         let window = gpui_kit::open_window(options, cx, move |window, cx| {
-            let store = Rc::new(SystemStore {
+            let device = Rc::new(ThisDevice {
                 vault: path.clone(),
             });
-            cx.new(|cx| Session::new(path, store, window, cx))
+            cx.new(|cx| Session::new(path, device, window, cx))
         });
 
         cx.spawn(async move |_| {

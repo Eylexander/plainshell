@@ -99,7 +99,9 @@ impl Files {
         let (sender, progress) = watch::channel(Progress::default());
         let (done, result) = oneshot::channel();
         let files = self.clone();
+        let counted = Counted::new(self.copying.clone());
         RUNTIME.spawn(async move {
+            let _counted = counted;
             // All of it, not only the parts used below. This keeps the connection open until
             // everything is cleaned up.
             let files = files;
@@ -129,6 +131,22 @@ impl Files {
             result,
             _running: running,
         }
+    }
+}
+
+/// Counts as a transfer for as long as it exists.
+struct Counted(Arc<watch::Sender<usize>>);
+
+impl Counted {
+    fn new(copying: Arc<watch::Sender<usize>>) -> Self {
+        copying.send_modify(|copying| *copying += 1);
+        Self(copying)
+    }
+}
+
+impl Drop for Counted {
+    fn drop(&mut self) {
+        self.0.send_modify(|copying| *copying -= 1);
     }
 }
 
