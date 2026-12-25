@@ -9,7 +9,7 @@ Windows is the only platform with releases for now. CI is set up to build and te
 3. [`release.yml`](../.github/workflows/release.yml) runs all tests, builds the files and makes a **draft** release.
 4. Install from the draft on a real computer, then publish it by hand.
 
-Anyone can check that a file was built there and not by someone else:
+If the repository was public at the time, anyone can check that a file was built there and not by someone else:
 
 ```
 gh attestation verify plainshell-0.1.0-windows-x64-setup.exe --repo Eylexander/plainshell
