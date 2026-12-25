@@ -1,6 +1,6 @@
 //! The Plainshell desktop interface.
 
-use std::path::Path;
+use std::{path::Path, sync::Arc};
 
 use gpui_kit::{App, Pixels, Size, px};
 
@@ -25,6 +25,7 @@ mod tabs;
 mod terminal;
 mod theme;
 mod ui;
+pub mod updates;
 mod workspace;
 
 /// What the app is called. A working name.
@@ -37,10 +38,11 @@ pub const MIN_WINDOW_SIZE: Size<Pixels> = Size {
 };
 
 /// Sets up what every window needs. Call this once, before opening one. `folder` is where the
-/// settings are kept.
-pub fn init(folder: &Path, cx: &mut App) {
+/// settings are kept, and `updater` finds newer versions.
+pub fn init(folder: &Path, updater: Arc<dyn updates::Updater>, cx: &mut App) {
     gpui_kit::init(cx);
     settings::Settings::load(folder, cx);
+    updates::Updates::init(updater, cx);
     theme::init(cx);
     actions::init(cx);
 }

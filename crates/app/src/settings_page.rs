@@ -21,12 +21,15 @@ use crate::{
     settings::{Settings, TEXT_SIZES, ThemeChoice},
     terminal::{FONT, color},
     theme, ui,
+    updates::Updates,
 };
 
 pub enum SettingsEvent {
     /// Unlock without the password on this device, or stop doing so.
     Remember(bool),
     Password(NewPassword),
+    /// Go on with the update.
+    Update,
 }
 
 pub struct SettingsPage {
@@ -40,6 +43,7 @@ pub struct SettingsPage {
     problem: Option<(Field, SharedString)>,
     scroll: ScrollHandle,
     _enter: [Subscription; 3],
+    _updates: Subscription,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -84,6 +88,7 @@ impl SettingsPage {
             problem: None,
             scroll: ScrollHandle::new(),
             _enter,
+            _updates: cx.observe(&Updates::of(cx), |_, _, cx| cx.notify()),
         }
     }
 
@@ -324,6 +329,56 @@ impl SettingsPage {
         section("Security", card)
     }
 
+    fn updates(cx: &Context<Self>) -> AnyElement {
+        let updates = Updates::of(cx).read(cx);
+        let button = Button::new("update-check").disabled(updates.is_busy());
+        let button = match updates.label() {
+            Some(label) => button
+                .primary()
+                .label(label)
+                .on_click(cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::Update))),
+            None => button.label("Check now").on_click(|_, _, cx| {
+                Updates::of(cx).update(cx, |updates, cx| updates.check(cx));
+            }),
+        };
+        let row = div()
+            .flex()
+            .items_center()
+            .gap_3()
+            .child(button)
+            .children(updates.status().map(|text| {
+                div()
+                    .id("update-status")
+                    .role(Role::Status)
+                    .test_support()
+                    .aria_label(text.clone())
+                    .min_w_0()
+                    .child(ui::hint(text, cx))
+            }));
+        let card = card(cx)
+            .child(
+                div()
+                    .v_flex()
+                    .gap_1()
+                    .child(
+                        Switch::new("updates")
+                            .label("Look for updates")
+                            .checked(Settings::get(cx).updates)
+                            .on_change(|on: &bool, window, cx| {
+                                let on = *on;
+                                Settings::change_in(window, cx, |s| s.updates = on);
+                            }),
+                    )
+                    .child(ui::hint(
+                        "Asks GitHub once a day for a newer version. Nothing about you or your \
+                         servers is sent.",
+                        cx,
+                    )),
+            )
+            .child(row);
+        section("Updates", card)
+    }
+
     fn about(cx: &App) -> AnyElement {
         let name = format!("{NAME} {}", env!("CARGO_PKG_VERSION"));
         let card = card(cx).child(
@@ -384,6 +439,7 @@ impl Render for SettingsPage {
             .child(self.appearance(cx))
             .child(self.terminal(cx))
             .child(self.security(cx))
+            .child(Self::updates(cx))
             .child(Self::about(cx));
         ui::plain_page(&self.scroll, page)
     }

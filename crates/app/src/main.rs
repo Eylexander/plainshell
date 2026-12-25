@@ -1,7 +1,7 @@
 // Release builds should not open a console window next to the app.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use std::rc::Rc;
+use std::{rc::Rc, sync::Arc};
 
 use gpui_kit::{
     AppContext, TitlebarOptions, WindowOptions, application, component::TitleBar, point, px,
@@ -12,7 +12,9 @@ use plainshell::{
     icons::Icons,
     session::Session,
     settings::Settings,
+    updates::Updates,
 };
+use plainshell_update::Source;
 
 fn main() {
     let Some(path) = vault_path() else {
@@ -21,11 +23,23 @@ fn main() {
     };
     application().with_assets(Icons).run(move |cx| {
         let folder = path.parent().expect("the vault is in a folder");
-        plainshell::init(folder, cx);
+        let updates = Source::new(folder.join("update"));
+        updates.clean();
+        plainshell::init(folder, Arc::new(updates), cx);
+        // While developing, there is always a newer version.
+        if !cfg!(debug_assertions) {
+            Updates::watch(cx);
+        }
+        // Afterwards this file may be another one, and the system may no longer know its name.
+        if let Ok(program) = std::env::current_exe() {
+            cx.set_restart_path(program);
+        }
 
         let options = WindowOptions {
             window_bounds: Some(Settings::window_bounds(cx)),
             window_min_size: Some(MIN_WINDOW_SIZE),
+            // Linux finds the icon by this, in `packaging/arch/plainshell.desktop`.
+            app_id: Some("plainshell".into()),
             titlebar: Some(TitlebarOptions {
                 title: Some(NAME.into()),
                 // In the middle of the bar, which is higher than usual.

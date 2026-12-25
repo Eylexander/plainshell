@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/*"]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.101"
 license = "GPL-3.0-only"
@@ -13,6 +13,7 @@ publish = false
 [workspace.dependencies]
 plainshell-ssh = { path = "crates/ssh" }
 plainshell-terminal = { path = "crates/terminal" }
+plainshell-update = { path = "crates/update" }
 plainshell-vault = { path = "crates/vault" }
 
 # Pins the matching GPUI release. Upgrade on its own, never alongside other changes.
@@ -45,8 +46,13 @@ russh = { version = "=0.67.1", default-features = false, features = [
     "key-rsa",
 ] }
 russh-sftp = { version = "4.0.0", features = ["raw-string"] }
+# Only the `ring` provider: the usual one needs an assembler to build.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+semver = { version = "1.0.28", features = ["serde"] }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
+sha2 = "0.11.3"
+ssh-key = { version = "0.7.1", default-features = false, features = ["ed25519", "std"] }
 tempfile = "3.27.0"
 thiserror = "2.0.24"
 tokio = { version = "1.53.0", features = [
@@ -58,7 +64,12 @@ tokio = { version = "1.53.0", features = [
     "sync",
     "time",
 ] }
+ureq = { version = "3.6.0", default-features = false, features = [
+    "platform-verifier",
+    "rustls-no-provider",
+] }
 uuid = { version = "1.30.0", features = ["v4", "serde"] }
+windows-registry = "0.6.1"
 zeroize = "1.9.2"
 
 [workspace.lints.rust]

@@ -24,6 +24,7 @@ use crate::{
     snippets::first_line,
     tabs::View,
     ui,
+    updates::Updates,
     workspace::{Destination, Page, TabCommand, Workspace},
 };
 
@@ -320,7 +321,7 @@ impl Workspace {
                         ),
                     ),
                     ("Snippets", snippets()),
-                    ("Actions", self.actions()),
+                    ("Actions", self.actions(cx)),
                     (
                         "Files",
                         hosts(
@@ -374,7 +375,7 @@ impl Workspace {
         uses
     }
 
-    fn actions(&self) -> Vec<Entry> {
+    fn actions(&self, cx: &App) -> Vec<Entry> {
         let mut actions = vec![];
         if !matches!(self.page, Page::Tab) && self.has_tabs() {
             let to = Destination::Tabs;
@@ -389,6 +390,9 @@ impl Workspace {
             Entry::new("Settings", IconName::Settings, Destination::Settings),
             Entry::new("Lock", IconName::Lock, Destination::Lock),
         ]);
+        if let Some(label) = Updates::of(cx).read(cx).label() {
+            actions.push(Entry::new(label, IconName::Download, Destination::Update));
+        }
         if self.current_terminal().is_some() {
             use TabCommand as To;
             actions.extend([

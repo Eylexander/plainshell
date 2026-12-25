@@ -36,6 +36,10 @@ pub struct Settings {
     /// The width and height of the window when it is not maximized.
     pub window: (f32, f32),
     pub maximized: bool,
+    /// Whether to look for newer versions by itself.
+    pub updates: bool,
+    /// When this version was last known to be the newest, in seconds since 1970.
+    pub checked: u64,
 }
 
 impl Default for Settings {
@@ -45,6 +49,8 @@ impl Default for Settings {
             text_size: NORMAL_TEXT,
             window: NORMAL_WINDOW,
             maximized: false,
+            updates: true,
+            checked: 0,
         }
     }
 }
@@ -151,6 +157,8 @@ fn read(path: &Path) -> Settings {
         text_size: field(&saved, "text_size").unwrap_or(usual.text_size),
         window: field(&saved, "window").unwrap_or(usual.window),
         maximized: field(&saved, "maximized").unwrap_or(usual.maximized),
+        updates: field(&saved, "updates").unwrap_or(usual.updates),
+        checked: field(&saved, "checked").unwrap_or(usual.checked),
     };
     settings.limit();
     settings
@@ -219,6 +227,8 @@ mod tests {
             text_size: 20,
             window: (900., 700.),
             maximized: true,
+            updates: false,
+            checked: 1_800_000_000,
         };
         write(&path, &settings).unwrap();
         assert_eq!(read(&path), settings);

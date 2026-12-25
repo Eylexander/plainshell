@@ -31,6 +31,7 @@ use crate::{
     settings_page::{SettingsEvent, SettingsPage, step_text},
     snippets::SnippetForm,
     tabs::{Kind, Tab, View},
+    updates::{Next, Updates},
 };
 
 /// How long closing the window may take.
@@ -62,6 +63,7 @@ pub struct Workspace {
     idle: FocusHandle,
     _search_changed: Subscription,
     _focus_lost: Subscription,
+    _updates: Subscription,
 }
 
 pub(crate) enum Page {
@@ -117,6 +119,8 @@ pub(crate) enum Destination {
     Text(i8),
     Settings,
     Lock,
+    /// Does the next step towards the newer version.
+    Update,
 }
 
 #[derive(Clone, Copy)]
@@ -153,6 +157,7 @@ impl Workspace {
         let idle = cx.focus_handle();
         idle.focus(window, cx);
         let _focus_lost = cx.on_focus_lost(window, Self::focus_lost);
+        let _updates = cx.observe(&Updates::of(cx), |_, _, cx| cx.notify());
 
         Self {
             vault,
@@ -172,6 +177,7 @@ impl Workspace {
             idle,
             _search_changed,
             _focus_lost,
+            _updates,
         }
     }
 
@@ -182,14 +188,10 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let unsaved = match &self.page {
-            Page::Host { form, .. } => form
-                .update(cx, |form, cx| form.has_changes(cx))
-                .then_some("This host has changes that are not saved."),
-            Page::Snippet { form, .. } => form
-                .update(cx, |form, cx| form.has_changes(cx))
-                .then_some("This snippet has changes that are not saved."),
-            _ => None,
+        // That one stays on the page, and asks by itself when it is time to restart.
+        let unsaved = match to {
+            Destination::Update => None,
+            _ => self.unsaved(cx),
         };
         let Some(unsaved) = unsaved else {
             self.go(to, window, cx);
@@ -203,6 +205,19 @@ impl Workspace {
             window,
             cx,
         );
+    }
+
+    /// What would be lost by leaving the page, in words.
+    fn unsaved(&self, cx: &mut Context<Self>) -> Option<&'static str> {
+        match &self.page {
+            Page::Host { form, .. } => form
+                .update(cx, |form, cx| form.has_changes(cx))
+                .then_some("This host has changes that are not saved."),
+            Page::Snippet { form, .. } => form
+                .update(cx, |form, cx| form.has_changes(cx))
+                .then_some("This snippet has changes that are not saved."),
+            _ => None,
+        }
     }
 
     pub(crate) fn go(&mut self, to: Destination, window: &mut Window, cx: &mut Context<Self>) {
@@ -245,6 +260,7 @@ impl Workspace {
             }
             Destination::Text(by) => resize_text(by, window, cx),
             Destination::Settings => self.open_settings(window, cx),
+            Destination::Update => self.update_app(window, cx),
             Destination::Lock => match self.open_connections(cx) {
                 0 => self.lock_now(window, cx),
                 open => self.confirm(
@@ -291,7 +307,7 @@ impl Workspace {
                 format!("Close {NAME}?"),
                 self.losses(open, cx),
                 "Close",
-                |this, window, cx| this.close_window(window, cx),
+                |this, window, cx| this.close_window(false, window, cx),
                 window,
                 cx,
             );
@@ -299,8 +315,67 @@ impl Workspace {
         open == 0
     }
 
+    fn update_app(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let ready = match Updates::of(cx).update(cx, |updates, cx| updates.go_on(cx)) {
+            Next::Nothing => return,
+            Next::Page(address) => {
+                cx.open_url(&address);
+                return;
+            }
+            Next::Restart => {
+                self.restart_to_update(window, cx);
+                return;
+            }
+            Next::Wait(ready) => ready,
+        };
+        cx.spawn_in(window, async move |this, cx| {
+            // Fails if the vault was locked meanwhile. Then the menu still offers to restart, but
+            // doing so now could open the vault again, if this device remembers it.
+            let _ = match ready.recv().await {
+                Ok(Ok(())) => this.update_in(cx, Self::restart_to_update),
+                Ok(Err(Some(problem))) => this.update_in(cx, |_, window, cx| {
+                    window.push_notification(problem, cx);
+                }),
+                _ => return,
+            };
+        })
+        .detach();
+    }
+
+    /// Closes the app and opens the new version, after asking if something would be lost.
+    fn restart_to_update(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // The menu offers it again.
+        if window.has_active_dialog(cx) {
+            return;
+        }
+        let open = self.open_connections(cx);
+        let mut losses = vec![];
+        losses.extend(self.unsaved(cx).map(String::from));
+        losses.extend((open > 0).then(|| self.losses(open, cx)));
+        if losses.is_empty() {
+            self.close_window(true, window, cx);
+            return;
+        }
+        self.confirm(
+            "Restart to update?",
+            losses.join(" "),
+            "Restart",
+            |this, window, cx| this.close_window(true, window, cx),
+            window,
+            cx,
+        );
+    }
+
     /// Closes the window, after giving copies and commands a moment to end properly.
-    fn close_window(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    /// With `update`, the new version opens afterwards.
+    fn close_window(&mut self, update: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let close = move |window: &mut Window, cx: &mut App| {
+            if update && let Err(problem) = Updates::restart(cx) {
+                window.push_notification(problem, cx);
+                return;
+            }
+            window.remove_window();
+        };
         Settings::remember_window(window, cx);
         let mut stopping: Vec<Pin<Box<dyn Future<Output = ()>>>> = vec![];
         for session in self.sessions() {
@@ -315,7 +390,7 @@ impl Workspace {
             }
         }
         if stopping.is_empty() {
-            window.remove_window();
+            close(window, cx);
             return;
         }
         let stopped = async move {
@@ -326,7 +401,7 @@ impl Workspace {
         let stopped = stopped.with_timeout(PATIENCE, cx.background_executor());
         cx.spawn_in(window, async move |_, cx| {
             let _ = stopped.await;
-            let _ = cx.update(|window, _| window.remove_window());
+            let _ = cx.update(close);
         })
         .detach();
     }
@@ -429,6 +504,7 @@ impl Workspace {
                 let remembered = this.is_remembered();
                 page.update(cx, |page, cx| page.set_remembered(remembered, cx));
             }
+            SettingsEvent::Update => this.leave_for(Destination::Update, window, cx),
             SettingsEvent::Password(new) => {
                 let remembered = this.is_remembered();
                 let result = this.vault.apply(new);

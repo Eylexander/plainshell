@@ -5,7 +5,7 @@ use std::{
     path::{Path, PathBuf},
     process::Command,
     rc::Rc,
-    sync::Mutex,
+    sync::{Arc, Mutex, mpsc},
     time::{Duration, Instant},
 };
 
@@ -15,7 +15,8 @@ use gpui_kit::{
     WindowBounds, WindowOptions, point, px, size,
     test::{ClickOptions, TestAppContextExt, TestWindowExt},
 };
-use plainshell::{MIN_WINDOW_SIZE, device::Device, session::Session};
+use plainshell::{MIN_WINDOW_SIZE, device::Device, session::Session, updates::Updater};
+use plainshell_update::{Error, Release};
 use plainshell_vault::{
     Auth, Contents, DataKey, Host, HostId, KnownServer, Secret, Snippet, SnippetId, Vault,
 };
@@ -47,11 +48,70 @@ impl Device for MemoryStore {
     }
 }
 
+/// Stands in for the releases on GitHub and for the installer.
+#[derive(Default)]
+pub struct Releases {
+    /// The newest version, and whether this copy could install it. Nothing if there is no
+    /// connection.
+    pub newest: Mutex<Option<(&'static str, bool)>>,
+    /// Downloads end at once without this. Otherwise it says how far they are.
+    pub steps: Mutex<Option<mpsc::Receiver<u8>>>,
+    /// What goes wrong the next time something is installed.
+    pub problem: Mutex<Option<Error>>,
+    pub log: Mutex<Vec<&'static str>>,
+}
+
+impl Releases {
+    fn note(&self, what: &'static str) {
+        self.log.lock().unwrap().push(what);
+    }
+
+    pub fn log(&self) -> Vec<&'static str> {
+        self.log.lock().unwrap().clone()
+    }
+}
+
+impl Updater for Releases {
+    fn check(&self) -> Result<Option<Release>, Error> {
+        self.note("check");
+        match *self.newest.lock().unwrap() {
+            None => Err(Error::Connection("no cable".into())),
+            Some(("", _)) => Ok(None),
+            Some((version, can)) => Ok(Some(Release::made_up(version.parse().unwrap(), can))),
+        }
+    }
+
+    fn page(&self, release: &Release) -> String {
+        format!("https://example.com/{}", release.version)
+    }
+
+    fn get(&self, _: &Release, progress: &dyn Fn(u8)) -> Result<PathBuf, Error> {
+        self.note("get");
+        if let Some(steps) = self.steps.lock().unwrap().take() {
+            steps.iter().for_each(progress);
+        }
+        Ok("update".into())
+    }
+
+    fn install(&self, file: &Path) -> Result<(), Error> {
+        assert_eq!(file, Path::new("update"));
+        self.note("install");
+        self.problem.lock().unwrap().take().map_or(Ok(()), Err)
+    }
+
+    fn restart(&self, file: &Path, _: &mut App) -> Result<(), Error> {
+        assert_eq!(file, Path::new("update"));
+        self.note("restart");
+        Ok(())
+    }
+}
+
 pub struct Harness {
     pub cx: TestAppContext,
     pub window: AnyWindowHandle,
     pub session: Entity<Session>,
     pub store: Rc<MemoryStore>,
+    pub releases: Arc<Releases>,
     pub path: PathBuf,
     _dir: tempfile::TempDir,
 }
@@ -69,7 +129,8 @@ impl Harness {
 
         // Connections run on real threads, which tests forbid by default.
         cx.executor().allow_parking();
-        cx.update(|cx| plainshell::init(dir.path(), cx));
+        let releases = Arc::new(Releases::default());
+        cx.update(|cx| plainshell::init(dir.path(), releases.clone(), cx));
         let (vault_path, key_store) = (path.clone(), store.clone());
         let (window, session) = cx
             .update(|cx| {
@@ -89,6 +150,7 @@ impl Harness {
             window,
             session,
             store,
+            releases,
             path,
             _dir: dir,
         };

@@ -17,6 +17,7 @@ serde.workspace = true
 serde_json.workspace = true
 plainshell-ssh.workspace = true
 plainshell-terminal.workspace = true
+plainshell-update.workspace = true
 plainshell-vault.workspace = true
 
 [build-dependencies]

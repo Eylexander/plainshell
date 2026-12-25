@@ -1,7 +1,7 @@
 //! The menu next to every page.
 
 use gpui_kit::{
-    AnyElement, Context, FocusHandle, IntoElement, Role, TestSupportExt,
+    AnyElement, Context, FocusHandle, IntoElement, Role, SharedString, TestSupportExt,
     assets::IconName,
     component::{ActiveTheme, Icon, StyledExt},
     div,
@@ -11,12 +11,13 @@ use gpui_kit::{
 
 use crate::{
     ui,
+    updates::Updates,
     workspace::{Destination, Page, Workspace},
 };
 
 pub const MENU_WIDTH: f32 = 184.;
 /// How many items there are.
-pub const MENU: usize = 5;
+pub const MENU: usize = 6;
 
 impl Workspace {
     pub(crate) fn menu(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
@@ -31,9 +32,14 @@ impl Workspace {
         let snippets = on(snippets);
         let keys = on(|page| matches!(page, Page::Keys { .. }));
         let settings = on(|page| matches!(page, Page::Settings { .. }));
-        let item = |at: usize, id, label, icon, shown, to| {
+        let item = |at: usize, id, label: &str, icon, shown, to| {
+            let label = SharedString::new(label);
             self.menu_item(&self.menu[at], id, label, icon, shown, to, cx)
         };
+        let update = Updates::of(cx).read(cx).label().map(|label| {
+            let icon = IconName::Download;
+            item(5, "update", &label, icon, false, Destination::Update)
+        });
         div()
             .id("menu-pages")
             .role(Role::Navigation)
@@ -78,6 +84,7 @@ impl Workspace {
                 Destination::Settings,
             ))
             .child(div().flex_1())
+            .children(update)
             .child(item(
                 4,
                 "lock",
@@ -93,7 +100,7 @@ impl Workspace {
         &self,
         focus: &FocusHandle,
         id: &'static str,
-        label: &'static str,
+        label: SharedString,
         icon: IconName,
         shown: bool,
         to: Destination,
@@ -105,7 +112,7 @@ impl Workspace {
             .id(id)
             .role(Role::Button)
             .test_support()
-            .aria_label(label)
+            .aria_label(label.clone())
             .aria_selected(shown)
             .track_focus(focus)
             .flex()
