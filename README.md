@@ -1,10 +1,10 @@
 # Plainshell
 
-A simple, polished SSH client for Windows: a terminal, a file browser and saved commands for all your servers. Free, open source, and no account needed.
+A simple, polished SSH client for Windows and Arch Linux: a terminal, a file browser and saved commands for all your servers. Free, open source, and no account needed.
 
 ![Servers as cards, in groups](docs/images/hosts-dark.png)
 
-> **Not released yet.** Version 0.1.0 is almost ready, and will appear on the [releases page](https://github.com/Eylexander/plainshell/releases). Until then, you can [build it from source](#build-from-source).
+**[Download it](https://github.com/Eylexander/plainshell/releases/latest)** for Windows (`.msi`), or for EndeavourOS and other systems based on Arch Linux (`.pkg.tar.zst`). The [user guide](docs/guide.md#install) shows how to install it.
 
 ## What it does
 
@@ -14,9 +14,10 @@ A simple, polished SSH client for Windows: a terminal, a file browser and saved 
 - **Copies files and folders** between your computer and the server, with progress and retry
 - **Runs saved commands**, on one server or on many, with a separate result for each
 - **Checks each server's identity**, and blocks the connection if it changes
+- **Updates itself**, and accepts only updates signed by this project
 - **Works from the keyboard**: a command palette reaches every server, command and action
 
-You can sign in with a password, a private key, or a one-time code. The app contacts only the servers you connect to, and it sends no statistics.
+You can sign in with a password, a private key, or a one-time code. The app contacts only the servers you connect to and, once a day, GitHub to look for a newer version. You can turn that off. It sends no statistics.
 
 ## Get started
 
@@ -25,7 +26,7 @@ The [user guide](docs/guide.md) covers installing, connecting to a first server,
 ## What it cannot do yet
 
 - SSH agents, jump hosts, port forwarding, and importing `~/.ssh/config`. These come next.
-- macOS and Linux. The code is meant for them too, but nobody has tried the app there, so there are no downloads.
+- macOS, and packages for other kinds of Linux. The code is meant for them too, and you can build it yourself.
 
 ## Build from source
 

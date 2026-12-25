@@ -1,0 +1,45 @@
+<!-- The installer for Windows. build.ps1 gives Version, Source and Icon. -->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <!-- For one user, so nobody needs an administrator. Never change the UpgradeCode: a new version
+       finds the old one by it. -->
+  <Package Name="Plainshell" Manufacturer="Eylexander" Version="$(Version)" Language="1033"
+           UpgradeCode="7e0b4f0c-52a1-4d0e-9d0b-3a6f5c1e8b27" Scope="perUser">
+    <SummaryInformation Description="Plainshell $(Version)" />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+    <!-- The old version goes first. If anything fails after that, it comes back. -->
+    <MajorUpgrade Schedule="afterInstallInitialize"
+                  DowngradeErrorMessage="A newer version of Plainshell is already installed." />
+
+    <Icon Id="icon.ico" SourceFile="$(Icon)" />
+    <Property Id="ARPPRODUCTICON" Value="icon.ico" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/Eylexander/plainshell" />
+    <Property Id="ARPHELPLINK" Value="https://github.com/Eylexander/plainshell/issues" />
+    <Property Id="ARPURLUPDATEINFO" Value="https://github.com/Eylexander/plainshell/releases" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="Programs" Name="Programs">
+        <Directory Id="INSTALLFOLDER" Name="Plainshell" />
+      </Directory>
+    </StandardDirectory>
+
+    <Component Directory="INSTALLFOLDER" Guid="0b6d6f8e-3c55-4c0b-8f43-1d5be2c4a9d6">
+      <File Id="Program" Source="$(Source)\plainshell.exe" />
+      <File Source="$(Source)\LICENSE.txt" />
+      <File Source="$(Source)\Library licenses.html" />
+      <Shortcut Name="Plainshell" Directory="ProgramMenuFolder" Target="[#Program]"
+                WorkingDirectory="INSTALLFOLDER" Icon="icon.ico" />
+      <RemoveFolder On="uninstall" />
+      <!-- The app reads this to know that it can update itself. -->
+      <RegistryValue Root="HKCU" Key="Software\Plainshell" Name="Folder" Type="string"
+                     Value="[INSTALLFOLDER]" KeyPath="yes" />
+    </Component>
+
+    <!-- Opens the app, except when nobody is watching. -->
+    <CustomAction Id="Open" Directory="INSTALLFOLDER" Return="asyncNoWait"
+                  ExeCommand="&quot;[#Program]&quot;" />
+    <InstallExecuteSequence>
+      <Custom Action="Open" After="InstallFinalize" Condition="NOT Installed AND UILevel &gt; 2" />
+    </InstallExecuteSequence>
+  </Package>
+</Wix>

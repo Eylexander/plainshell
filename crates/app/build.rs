@@ -2,8 +2,8 @@
 
 use std::{env, error::Error, fs, path::Path};
 
-/// The name of the app. The installer reads it from the finished program. Only the entry in the
-/// system's store of passwords, in the vault's `remember.rs`, has it as well.
+/// The name of the app. The packages in `packaging/` and the entry in the system's
+/// store of passwords, in the vault's `remember.rs`, have it as well.
 const NAME: &str = "Plainshell";
 
 fn main() -> Result<(), Box<dyn Error>> {

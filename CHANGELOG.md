@@ -1,8 +1,18 @@
 # Changes
 
+## 0.2.0
+
+The first version that everyone can download.
+
+- An `.msi` installer for Windows, and a package for EndeavourOS and other systems based on Arch Linux
+- Updates from within the app, which accepts only what this project signed. Settings can turn off the daily look for a newer version.
+- A new look, with servers as cards, tabs in the title bar, and the menu next to every page
+- Private keys that `ssh-keygen` on a Mac or on Windows encrypted now open
+- Cancelling a command that prints without end is quick
+
 ## 0.1.0
 
-The first version, for Windows.
+Never published.
 
 - Saved servers with groups, tags and search, in an encrypted vault
 - Signing in with a password, a private key, or the server's own prompts

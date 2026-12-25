@@ -1,29 +1,33 @@
 # Making a release
 
-Windows is the only platform with releases for now. CI is set up to build and test macOS and Linux too, but nobody has tried the app there yet.
+There are releases for Windows and for systems based on Arch Linux. CI also builds and tests the app on macOS and Ubuntu, but nobody has tried it there.
 
 ## With GitHub
 
 1. Set `version` in `Cargo.toml`, run `cargo check` so that `Cargo.lock` follows, and describe the changes in `CHANGELOG.md`.
-2. Commit, then push a tag with the same number: `git tag v0.1.0` and `git push origin v0.1.0`.
-3. [`release.yml`](../.github/workflows/release.yml) runs all tests, builds the files and makes a **draft** release.
-4. Install from the draft on a real computer, then publish it by hand.
+2. Commit, then push a tag with the same number: `git tag v0.2.0` and `git push origin v0.2.0`.
+3. [`release.yml`](../.github/workflows/release.yml) runs all tests, builds the files, signs the description of them, and makes a **draft** release.
+4. Install from the draft on a real computer, then publish it by hand. From then on, every copy of the app offers it as an update.
 
-If the repository was public at the time, anyone can check that a file was built there and not by someone else:
+To build the packages without a release, start [`packages.yml`](../.github/workflows/packages.yml) by hand. It also runs when something here changes.
+
+Anyone can check that a file was built on GitHub and not by someone else:
 
 ```
-gh attestation verify plainshell-0.1.0-windows-x64-setup.exe --repo Eylexander/plainshell
+gh attestation verify plainshell-0.2.0-windows-x64.msi --repo Eylexander/plainshell
 ```
 
 ## On your own computer
 
-You need what building the app needs, [Inno Setup 6](https://jrsoftware.org/isinfo.php), and [cargo-about](https://github.com/EmbarkStudios/cargo-about) 0.9.
+**For Windows,** you need what building the app needs, WiX 5 (`dotnet tool install --global wix --version 5.0.2`), and [cargo-about](https://github.com/EmbarkStudios/cargo-about) 0.9. Later versions of WiX ask for a fee.
 
 ```
 powershell -ExecutionPolicy Bypass -File packaging\windows\build.ps1
 ```
 
-The files appear in `dist`. `-InnoSetup` and `-CargoAbout` take the paths of those programs if they are somewhere unusual.
+The files appear in `dist`. `-Wix` and `-CargoAbout` take the paths of those programs if they are somewhere unusual.
+
+**For Arch Linux,** you need `base-devel` and cargo-about 0.9. Run `makepkg -si` in `packaging/arch`, which also installs the package.
 
 ## What is here
 
@@ -31,10 +35,19 @@ The files appear in `dist`. `-InnoSetup` and `-CargoAbout` take the paths of tho
 |---|---|
 | `icon.svg` | The icon. `icon.png` (512 pixels) and `icon.ico` (16 to 256) are drawn from it, and must be made again when it changes. |
 | `about.toml`, `about.hbs` | The licenses of the libraries, which come with the program. |
-| `windows/installer.iss` | The installer. It is for one user and needs no administrator. |
+| `windows/plainshell.wxs` | The installer for Windows. It is for one user and needs no administrator. |
+| `arch/` | The package for Arch Linux, and the entry in the menu of the desktop. |
+| `sign.sh` | Describes the files of a release in `update.json`, and signs that. |
 
-The name of the app is in `crates/app/build.rs`. The installer takes it from the finished program. The entry in the system's store of passwords has its own copy, in `crates/vault/src/remember.rs`.
+The name of the app is in `crates/app/build.rs`. The packages have their own copies. The entry in the system's store of passwords has its own copy, in `crates/vault/src/remember.rs`.
 
-## Signing
+## The key for updates
 
-The files are not signed, so Windows warns about them. Signing needs a certificate, which costs money.
+The app installs an update only if `update.json` is signed with the private half of [`key.pub`](../crates/update/key.pub). That half is the secret `UPDATE_KEY` in the environment `release` on GitHub, which only tags that start with `v` can use. GitHub never shows it again, so keep a backup.
+
+- **If it is lost,** no copy of the app can update itself any more. Make a new key with `ssh-keygen -t ed25519`, put its public half in `key.pub`, and tell everyone to install the next version by hand.
+- **If someone else has it,** do the same at once, and say so in a security advisory.
+
+## The warning on Windows
+
+Windows warns about the installer, because it has no certificate from a company that Windows trusts. Those cost money.

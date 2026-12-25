@@ -1,7 +1,7 @@
-# Makes everything that a release offers for Windows, in dist/: an installer, a zip and checksums.
-# Needs Rust, CMake, Inno Setup 6 and cargo-about. Works in Windows PowerShell and in PowerShell 7.
+# Makes everything that a release offers for Windows, in dist/: an installer and a zip.
+# Needs Rust, CMake, WiX 5 and cargo-about. Works in Windows PowerShell and in PowerShell 7.
 param(
-    [string]$InnoSetup = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+    [string]$Wix = 'wix',
     [string]$CargoAbout = 'cargo-about'
 )
 
@@ -18,7 +18,7 @@ function Invoke-Tool([string]$Tool, [string[]]$Arguments) {
     if ($LASTEXITCODE -ne 0) { throw "$Tool failed with exit code $LASTEXITCODE" }
 }
 
-foreach ($tool in 'cargo', $CargoAbout, $InnoSetup) {
+foreach ($tool in 'cargo', $CargoAbout, $Wix) {
     if (-not (Get-Command $tool -ErrorAction SilentlyContinue)) { throw "$tool was not found" }
 }
 
@@ -43,15 +43,9 @@ try {
     Copy-Item "$root\LICENSE" "$folder\LICENSE.txt"
     Invoke-Tool $CargoAbout @('generate', '--locked', '--config', 'packaging/about.toml', '--manifest-path', 'crates/app/Cargo.toml', '--output-file', "$folder\Library licenses.html", 'packaging/about.hbs')
 
-    Invoke-Tool $InnoSetup @('/Qp', "/DSource=$folder", "/DOutput=$dist", "$PSScriptRoot\installer.iss")
+    Invoke-Tool $Wix @('build', "$PSScriptRoot\plainshell.wxs", '-arch', 'x64', '-d', "Version=$version", '-d', "Source=$folder", '-d', "Icon=$root\packaging\icon.ico", '-intermediateFolder', 'target/package/wix', '-pdbtype', 'none', '-o', "$dist\$name.msi")
     Compress-Archive $folder "$dist\$name.zip"
     Remove-Item $folder -Recurse
-
-    # The format of sha256sum, whose lines end the same way everywhere.
-    $sums = Get-ChildItem $dist -File | Sort-Object Name | ForEach-Object {
-        "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant())  $($_.Name)`n"
-    }
-    [IO.File]::WriteAllText("$dist\SHA256SUMS", -join $sums)
     Get-ChildItem $dist | Format-Table Name, Length
 }
 finally {

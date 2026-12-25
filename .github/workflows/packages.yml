@@ -1,0 +1,86 @@
+name: Packages
+
+on:
+  push:
+    branches: [main]
+    paths: ["packaging/**", ".github/workflows/packages.yml"]
+  pull_request:
+    paths: ["packaging/**", ".github/workflows/packages.yml"]
+  workflow_dispatch:
+  # A release takes its files from here.
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+# Without a cache, so that nothing from another build ends up in a release.
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      # The last version that is free for everyone.
+      - run: dotnet tool install --global wix --version 5.0.2
+      - name: Get cargo-about
+        shell: pwsh
+        run: |
+          $name = 'cargo-about-0.9.3-x86_64-pc-windows-msvc'
+          $file = "$env:RUNNER_TEMP\$name.tar.gz"
+          Invoke-WebRequest "https://github.com/EmbarkStudios/cargo-about/releases/download/0.9.3/$name.tar.gz" -OutFile $file
+          if ((Get-FileHash $file).Hash -ne '9e2942533ef1c592c4a70bdb384cae1550a3f5fc9ae40379b6662e3d2f16fe02') {
+            throw 'This is not the expected cargo-about'
+          }
+          tar -xzf $file -C $env:RUNNER_TEMP
+          if ($LASTEXITCODE) { throw 'Could not unpack cargo-about' }
+      - run: ./packaging/windows/build.ps1 -CargoAbout "$env:RUNNER_TEMP\cargo-about-0.9.3-x86_64-pc-windows-msvc\cargo-about.exe"
+        shell: pwsh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows
+          path: dist/
+          if-no-files-found: error
+
+  arch:
+    runs-on: ubuntu-24.04
+    # Always the newest, like the systems that the package is for.
+    container: archlinux:base-devel
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Get what the build needs
+        run: |
+          pacman -Syu --noconfirm --needed clang cmake desktop-file-utils namcap rustup \
+            fontconfig freetype2 libxcb libxkbcommon libxkbcommon-x11 polkit vulkan-icd-loader \
+            vulkan-swrast wayland
+          name=cargo-about-0.9.3-x86_64-unknown-linux-musl
+          curl -sSfLo about.tar.gz "https://github.com/EmbarkStudios/cargo-about/releases/download/0.9.3/$name.tar.gz"
+          echo "3ad1e94ea1e63d69d1961f4fb15ccbbe9575d906111f96d2cb4dce6df48f71b4  about.tar.gz" | sha256sum --check
+          tar -xzf about.tar.gz -C /usr/local/bin --strip-components 1 "$name/cargo-about"
+          rm about.tar.gz
+      - name: Build the package
+        run: |
+          # makepkg refuses to work as root.
+          useradd --create-home builder
+          chown -R builder .
+          cd packaging/arch
+          desktop-file-validate plainshell.desktop
+          runuser -u builder -- sh -c 'rustup toolchain install && PKGDEST=../../dist makepkg'
+      - name: Check the package
+        run: |
+          namcap dist/*.pkg.tar.zst
+          pacman -U --noconfirm dist/*.pkg.tar.zst
+          ! ldd /usr/bin/plainshell | grep 'not found'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: arch
+          path: dist/
+          if-no-files-found: error

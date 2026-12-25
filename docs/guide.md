@@ -15,15 +15,33 @@ Plainshell connects you to servers over SSH. It gives you a terminal, a file bro
 
 ## Install
 
+### Windows
+
 You need Windows 10 or later on a 64-bit computer.
 
-1. Download the file ending in `setup.exe` from the [releases page](https://github.com/Eylexander/plainshell/releases).
-2. Open it. Windows may say **Windows protected your PC**, because the installer is not signed. If you downloaded it from the releases page, choose **More info**, then **Run anyway**.
-3. Follow the installer. It installs the app only for you and needs no administrator.
+1. Download the file ending in `.msi` from the [releases page](https://github.com/Eylexander/plainshell/releases/latest).
+2. Open it. Windows may say **Windows protected your PC**, because no company vouches for the installer. If you downloaded it from the releases page, choose **More info**, then **Run anyway**.
+3. The app opens when it is installed. It is also in the Start menu. It is installed only for you and needs no administrator.
 
 If you would rather not install anything, download the `.zip` file, unpack it, and open `plainshell.exe`.
 
 To check that a download is complete, run `Get-FileHash` on it in PowerShell and compare the result with the line in `SHA256SUMS` on the same page.
+
+### EndeavourOS and Arch Linux
+
+1. Download the file ending in `.pkg.tar.zst` from the [releases page](https://github.com/Eylexander/plainshell/releases/latest).
+2. In the folder with the download, run `sudo pacman -U plainshell-*.pkg.tar.zst`. This also installs what the app needs.
+3. Open **Plainshell** from the menu of your desktop, or run `plainshell`.
+
+The package is not in the repositories of Arch, so `pacman -Syu` does not update it. The app does that itself.
+
+### Updates
+
+Once a day, the app asks GitHub whether there is a newer version. If there is one, **Update to** with its number appears above **Lock** in the menu. Choose it, and the app downloads the update, installs it and opens again. If that would end connections or lose changes, it asks first. On Linux, the system asks for your password. Your vault is not touched.
+
+To look at any time, or to stop the app from looking by itself, open **Settings** and go to **Updates**.
+
+A copy from the `.zip` file cannot replace itself. There, the same entry opens the download page.
 
 ### Choose a master password
 
@@ -31,7 +49,7 @@ The first time you open the app, it asks for a master password of at least 8 cha
 
 **Nobody can recover a forgotten master password.** Keep it in a password manager or somewhere else safe.
 
-With **Remember on this device** switched on, the app opens without asking. The key is then kept in Windows Credential Manager, so anyone who can use your Windows account can open the vault.
+With **Remember on this device** switched on, the app opens without asking. The key is then kept where your system keeps passwords: Windows Credential Manager, or on Linux a keyring such as GNOME Keyring or KWallet. Anyone who can use your account on the computer can then open the vault.
 
 ## Add a server and connect
 
@@ -114,9 +132,10 @@ Choose **Snippets** in the menu on the left to save commands you use often.
 
 Choose **Settings** in the menu on the left to change:
 
-- **Theme:** light, dark, or the same as Windows. Terminals follow it.
+- **Theme:** light, dark, or the same as your system. Terminals follow it.
 - **Text size** in terminals.
 - **Remember on this device**, and your master password.
+- **Look for updates** once a day, or **Check now**.
 
 **Lock**, at the bottom of the menu, closes all connections and asks for the master password again.
 
@@ -157,23 +176,22 @@ In a list of files:
 
 ## Your data and backups
 
-Everything you save is in one folder. To open it, press Windows+R and enter:
+Everything you save is in one folder:
 
-```
-%APPDATA%\Plainshell\data
-```
+- **Windows:** `%APPDATA%\Plainshell\data`. To open it, press Windows+R and enter this.
+- **Linux:** `~/.local/share/plainshell`
 
 | File | What it holds |
 |---|---|
 | `plainshell.vault` | Your servers, passwords, keys and snippets, encrypted with your master password |
 | `plainshell.vault.bak` | The vault as it was before the last change |
-| `settings.json` | Theme, text size and window size, not encrypted |
+| `settings.json` | Theme, text size, window size, and whether to look for updates, not encrypted |
 
 **To make a backup,** copy `plainshell.vault` somewhere safe. **To move to another computer,** install the app there and put `plainshell.vault` in the same folder before you open it.
 
-The app contacts only the servers you connect to. It sends no statistics and does not look for updates.
+The app contacts only the servers you connect to and, to look for updates, GitHub. GitHub sees your internet address, as with any website, but nothing about you or your servers. The app sends no statistics.
 
-**To uninstall,** close the app and use Windows Settings, under Apps. Your vault stays. Delete the `Plainshell` folder in `%APPDATA%` if you want it gone too.
+**To uninstall,** close the app. On Windows, use Windows Settings, under Apps. On Arch Linux, run `sudo pacman -Rs plainshell`. Your vault stays. Delete the folder above if you want it gone too.
 
 ## When something goes wrong
 

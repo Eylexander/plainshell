@@ -1,0 +1,38 @@
+# Makes a package of the code around it, for Arch Linux and systems based on it, such as
+# EndeavourOS. Run makepkg in this folder. Needs cargo-about 0.9 too, which Arch does not have.
+# Maintainer: Eylexander <me@eylexander.fr>
+
+_root=$(realpath "${startdir:-.}/../..")
+
+pkgname=plainshell
+pkgver=$(grep -m1 '^version = ' "$_root/Cargo.toml" | cut -d '"' -f 2)
+pkgrel=1
+pkgdesc='A simple, polished SSH client'
+arch=(x86_64)
+url=https://github.com/Eylexander/plainshell
+license=(GPL-3.0-only)
+depends=(fontconfig freetype2 gcc-libs glibc libxcb libxkbcommon libxkbcommon-x11 polkit
+         vulkan-driver vulkan-icd-loader wayland)
+makedepends=(cargo clang cmake)
+optdepends=('org.freedesktop.secrets: remember the vault on this device'
+            'xdg-desktop-portal-impl: choose files, and follow the theme of the desktop')
+# C code that is optimized while linking cannot be linked with Rust.
+options=(!lto !debug)
+
+build() {
+  cd "$_root"
+  # Tells the app how to update itself.
+  export PLAINSHELL_PACKAGE=pacman
+  cargo build --release --locked --package plainshell --target-dir "$srcdir/target"
+  cargo-about generate --locked --config packaging/about.toml --target x86_64-unknown-linux-gnu \
+    --manifest-path crates/app/Cargo.toml --output-file "$srcdir/licenses.html" packaging/about.hbs
+}
+
+package() {
+  install -Dm755 "$srcdir/target/release/plainshell" -t "$pkgdir/usr/bin"
+  install -Dm644 "$srcdir/licenses.html" "$pkgdir/usr/share/licenses/$pkgname/library-licenses.html"
+  cd "$_root/packaging"
+  install -Dm644 arch/plainshell.desktop -t "$pkgdir/usr/share/applications"
+  install -Dm644 icon.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/plainshell.svg"
+  install -Dm644 icon.png "$pkgdir/usr/share/icons/hicolor/512x512/apps/plainshell.png"
+}

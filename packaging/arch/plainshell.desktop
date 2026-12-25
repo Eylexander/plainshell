@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Plainshell
+GenericName=SSH Client
+Comment=Connect to servers with a terminal, a file browser and saved commands
+Exec=plainshell
+Icon=plainshell
+Terminal=false
+Categories=Network;RemoteAccess;
+Keywords=ssh;sftp;terminal;server;
+StartupWMClass=plainshell
