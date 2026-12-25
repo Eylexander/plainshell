@@ -6026,6 +6026,7 @@ dependencies = [
  "pbkdf2",
  "rand_core 0.10.1",
  "scrypt",
+ "sha1",
  "sha2",
  "spki",
 ]
@@ -6075,6 +6076,7 @@ version = "0.1.0"
 dependencies = [
  "async-channel",
  "getrandom 0.4.4",
+ "pkcs5",
  "rand 0.10.5",
  "russh",
  "russh-sftp",

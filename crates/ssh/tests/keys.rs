@@ -58,11 +58,9 @@ fn reads_every_common_format() {
             // In this format a Mac describes the curve in full instead of naming it, which makes
             // the key much longer. The library cannot read that.
             if cfg!(target_os = "macos") && kind == ecdsa && format == ["-m", "PKCS8"] {
-                if passphrase.is_empty() {
-                    assert!(key.private.len() > 500, "{}", key.private.len());
-                    let result = inspect(&key.private, None);
-                    assert_eq!(result, Err(KeyError::NotAPrivateKey), "now it can");
-                }
+                assert!(key.private.len() > 500, "{}", key.private.len());
+                let result = inspect(&key.private, Some(passphrase));
+                assert_eq!(result, Err(KeyError::NotAPrivateKey), "now it can");
                 continue;
             }
             let expected = KeyInfo {
@@ -104,6 +102,22 @@ fn outdated_encryption_is_not_blamed_on_the_passphrase() {
     assert_eq!(
         inspect(&plain.private, None).unwrap().fingerprint,
         plain.fingerprint
+    );
+}
+
+#[test]
+fn a_damaged_key_is_not_blamed_on_the_passphrase() {
+    let key = generate(&["-t", "rsa", "-b", "2048", "-m", "PKCS8"], "open sesame");
+    let mut lines: Vec<_> = key.private.lines().collect();
+    assert_eq!(lines[0], "-----BEGIN ENCRYPTED PRIVATE KEY-----");
+    lines.remove(lines.len() / 2);
+    assert_eq!(
+        inspect(&lines.join("\n"), Some("open sesame")),
+        Err(KeyError::NotAPrivateKey)
+    );
+    assert_eq!(
+        inspect(&key.private, Some("wrong")),
+        Err(KeyError::WrongPassphrase)
     );
 }
 

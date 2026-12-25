@@ -27,6 +27,8 @@ directories = "6.0.0"
 jiff = "1.1.1"
 getrandom = "0.4.4"
 keyring = "4.2.0"
+# Not used directly. This lets russh read keys that a Mac encrypted, which still involves SHA-1.
+pkcs5 = { version = "0.8.1", features = ["sha1-insecure"] }
 rand = "0.10"
 russh = { version = "=0.67.1", default-features = false, features = [
     "ring",

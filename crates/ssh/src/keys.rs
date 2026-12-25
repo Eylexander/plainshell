@@ -55,10 +55,17 @@ pub(crate) fn read(private: &str, passphrase: Option<&str>) -> Result<PrivateKey
     match passphrase {
         None | Some("") => Err(KeyError::NeedsPassphrase),
         Some(passphrase) => {
-            decode_secret_key(&text, Some(passphrase)).map_err(|_| KeyError::WrongPassphrase)
+            let pkcs8 = text.starts_with(PKCS8);
+            decode_secret_key(&text, Some(passphrase)).map_err(|error| match error {
+                // The part around the encrypted one, or the key inside after decrypting it.
+                Error::Der(_) | Error::Spki(_) if pkcs8 => KeyError::NotAPrivateKey,
+                _ => KeyError::WrongPassphrase,
+            })
         }
     }
 }
+
+const PKCS8: &str = "-----BEGIN ENCRYPTED PRIVATE KEY-----";
 
 enum Encryption {
     /// None that the header mentions. OpenSSH keys only say so inside the encoded part.
@@ -76,7 +83,7 @@ fn encryption(text: &str) -> Encryption {
         } else {
             Encryption::Readable
         }
-    } else if has("-----BEGIN ENCRYPTED PRIVATE KEY-----") {
+    } else if has(PKCS8) {
         Encryption::Readable
     } else if has("Proc-Type: 4,ENCRYPTED") {
         // Of this old format, the parser only knows RSA with one cipher.
