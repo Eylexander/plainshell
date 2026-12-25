@@ -12,7 +12,7 @@ use gpui_kit::{
     prelude::*,
     px,
 };
-use termirust_terminal::Step;
+use plainshell_terminal::Step;
 
 use super::TerminalView;
 use crate::{

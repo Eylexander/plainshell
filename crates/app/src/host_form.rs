@@ -15,7 +15,7 @@ use gpui_kit::{
     prelude::*,
     px,
 };
-use termirust_vault::{Auth, Host, HostId, KeyId, Secret, StoredKey};
+use plainshell_vault::{Auth, Host, HostId, KeyId, Secret, StoredKey};
 
 use crate::ui;
 

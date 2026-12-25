@@ -8,7 +8,7 @@ use gpui_kit::{
     UnderlineStyle, Window, fill, font, outline, point, px, quad, relative, rgb, size,
     transparent_black,
 };
-use termirust_terminal::{
+use plainshell_terminal::{
     Cell, Cursor, CursorShape, Frame, HighlightKind, Palette, Rgb, Run, Side, Size, Terminal,
 };
 
@@ -244,7 +244,7 @@ impl Grid {
                 text: self.marked.to_string(),
                 foreground: palette.foreground,
                 background: None,
-                style: termirust_terminal::Style {
+                style: plainshell_terminal::Style {
                     underline: true,
                     ..Default::default()
                 },

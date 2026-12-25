@@ -10,7 +10,7 @@ use gpui_kit::{
     div,
     prelude::*,
 };
-use termirust_vault::{Snippet, search_snippets};
+use plainshell_vault::{Snippet, search_snippets};
 
 use crate::{
     palette::Show,

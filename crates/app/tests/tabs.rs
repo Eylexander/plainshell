@@ -2,7 +2,7 @@ mod common;
 
 use common::{Harness, known, row, server::TestServer, shortcut};
 use gpui_kit::{TestAppContext, VisualTestContext, test::TestWindowExt};
-use termirust_vault::{Contents, Host};
+use plainshell_vault::{Contents, Host};
 
 async fn two_hosts(cx: &TestAppContext, server: &TestServer) -> (Harness, Host, Host) {
     let (web, saved) = known(server, "web", "hunter2");

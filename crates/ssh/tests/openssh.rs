@@ -7,7 +7,7 @@ use std::{
 };
 
 use async_channel::Receiver;
-use termirust_ssh::{
+use plainshell_ssh::{
     Command, DEFAULT_TIMEOUT, Event, Exit, Files, Output, SignIn, Target, Zeroizing,
     files::{Arrived, Copy, FileError, Kind},
     open_files, open_shell, run_command,
@@ -150,7 +150,7 @@ fn files_work() {
     fs::write(here.path().join("sent/caf\u{e9}.txt"), "hello").unwrap();
 
     let name = here.path().file_name().unwrap().to_str().unwrap();
-    let name = format!("termirust-test-{}", name.trim_start_matches('.'));
+    let name = format!("plainshell-test-{}", name.trim_start_matches('.'));
     let there = files.home().join(&name);
     let up = Copy::Upload {
         from: here.path().join("sent"),

@@ -7,8 +7,8 @@ use gpui_kit::{
     TestAppContext,
     component::{ActiveTheme, WindowExt},
 };
-use termirust::settings::{Settings, ThemeChoice};
-use termirust_vault::{Contents, Secret, Vault, VaultError};
+use plainshell::settings::{Settings, ThemeChoice};
+use plainshell_vault::{Contents, Secret, Vault, VaultError};
 
 fn settings(h: &mut Harness) -> Settings {
     h.ui(|_, cx| Settings::get(cx).clone())
@@ -157,7 +157,7 @@ async fn remembering_can_be_switched(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 async fn about_names_the_version(cx: &mut TestAppContext) {
     let mut h = open(cx).await;
-    let version = format!("{} {}", termirust::NAME, env!("CARGO_PKG_VERSION"));
+    let version = format!("{} {}", plainshell::NAME, env!("CARGO_PKG_VERSION"));
     assert_eq!(h.label("version"), Some(version));
 }
 

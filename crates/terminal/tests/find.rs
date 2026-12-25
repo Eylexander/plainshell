@@ -1,4 +1,4 @@
-use termirust_terminal::{HighlightKind, Scroll, Size, Step, Terminal};
+use plainshell_terminal::{HighlightKind, Scroll, Size, Step, Terminal};
 
 fn terminal(output: &str) -> Terminal {
     let (terminal, mut feeder) = Terminal::new(Size { cols: 20, rows: 2 }, |_| ());

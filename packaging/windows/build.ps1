@@ -11,7 +11,7 @@ $ErrorActionPreference = 'Stop'
 $root = Resolve-Path "$PSScriptRoot\..\.."
 $dist = "$root\dist"
 $target = 'x86_64-pc-windows-msvc'
-$exe = "$root\target\package\$target\release\termirust.exe"
+$exe = "$root\target\package\$target\release\plainshell.exe"
 
 function Invoke-Tool([string]$Tool, [string[]]$Arguments) {
     & $Tool @Arguments
@@ -26,7 +26,7 @@ Push-Location $root
 try {
     # With the C runtime inside, nothing else has to be installed.
     $env:CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS = '-C target-feature=+crt-static'
-    Invoke-Tool cargo @('build', '--release', '--locked', '--package', 'termirust', '--target', $target, '--target-dir', 'target/package')
+    Invoke-Tool cargo @('build', '--release', '--locked', '--package', 'plainshell', '--target', $target, '--target-dir', 'target/package')
     $text = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($exe))
     foreach ($library in 'vcruntime140', 'msvcp140', 'api-ms-win-crt') {
         if ($text.IndexOf($library, [StringComparison]::OrdinalIgnoreCase) -ge 0) {
@@ -36,7 +36,7 @@ try {
 
     if (Test-Path $dist) { Remove-Item $dist -Recurse -Force }
     $version = (Get-Item $exe).VersionInfo.ProductVersion
-    $name = "termirust-$version-windows-x64"
+    $name = "plainshell-$version-windows-x64"
     $folder = "$dist\$name"
     New-Item -ItemType Directory $folder | Out-Null
     Copy-Item $exe $folder

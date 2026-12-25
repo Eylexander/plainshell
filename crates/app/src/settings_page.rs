@@ -14,7 +14,7 @@ use gpui_kit::{
     prelude::*,
     px,
 };
-use termirust_vault::{MIN_PASSWORD_CHARS, NewPassword, PasswordChange, Secret, VaultError};
+use plainshell_vault::{MIN_PASSWORD_CHARS, NewPassword, PasswordChange, Secret, VaultError};
 
 use crate::{
     NAME,

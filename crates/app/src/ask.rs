@@ -12,7 +12,7 @@ use gpui_kit::{
     prelude::*,
     px,
 };
-use termirust_ssh::{Identity, Prompt, Reply, Zeroizing};
+use plainshell_ssh::{Identity, Prompt, Reply, Zeroizing};
 
 use crate::ui;
 

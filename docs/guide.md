@@ -1,6 +1,6 @@
-# TermiRust user guide
+# Plainshell user guide
 
-TermiRust connects you to servers over SSH. It gives you a terminal, a file browser and saved commands, and keeps your servers and passwords in one encrypted file on your computer. You need no account.
+Plainshell connects you to servers over SSH. It gives you a terminal, a file browser and saved commands, and keeps your servers and passwords in one encrypted file on your computer. You need no account.
 
 - [Install](#install)
 - [Add a server and connect](#add-a-server-and-connect)
@@ -21,7 +21,7 @@ You need Windows 10 or later on a 64-bit computer.
 2. Open it. Windows may say **Windows protected your PC**, because the installer is not signed. If you downloaded it from the releases page, choose **More info**, then **Run anyway**.
 3. Follow the installer. It installs the app only for you and needs no administrator.
 
-If you would rather not install anything, download the `.zip` file, unpack it, and open `termirust.exe`.
+If you would rather not install anything, download the `.zip` file, unpack it, and open `plainshell.exe`.
 
 To check that a download is complete, run `Get-FileHash` on it in PowerShell and compare the result with the line in `SHA256SUMS` on the same page.
 
@@ -152,27 +152,27 @@ In a list of files:
 Everything you save is in one folder. To open it, press Windows+R and enter:
 
 ```
-%APPDATA%\TermiRust\data
+%APPDATA%\Plainshell\data
 ```
 
 | File | What it holds |
 |---|---|
-| `vault.trv` | Your servers, passwords, keys and snippets, encrypted with your master password |
-| `vault.trv.bak` | The vault as it was before the last change |
+| `plainshell.vault` | Your servers, passwords, keys and snippets, encrypted with your master password |
+| `plainshell.vault.bak` | The vault as it was before the last change |
 | `settings.json` | Theme, text size and window size, not encrypted |
 
-**To make a backup,** copy `vault.trv` somewhere safe. **To move to another computer,** install the app there and put `vault.trv` in the same folder before you open it.
+**To make a backup,** copy `plainshell.vault` somewhere safe. **To move to another computer,** install the app there and put `plainshell.vault` in the same folder before you open it.
 
 The app contacts only the servers you connect to. It sends no statistics and does not look for updates.
 
-**To uninstall,** close the app and use Windows Settings, under Apps. Your vault stays. Delete the `TermiRust` folder in `%APPDATA%` if you want it gone too.
+**To uninstall,** close the app and use Windows Settings, under Apps. Your vault stays. Delete the `Plainshell` folder in `%APPDATA%` if you want it gone too.
 
 ## When something goes wrong
 
 | Message | What to do |
 |---|---|
 | **That password is not right, or the vault file is damaged.** | Check Caps Lock and the keyboard layout. If you are sure of the password, restore a backup as described below. |
-| **The vault file is damaged. A backup is kept next to it, ending in .bak.** | Close the app. Rename `vault.trv` to something else, then rename `vault.trv.bak` to `vault.trv`. The last change is lost. |
+| **The vault file is damaged. A backup is kept next to it, ending in .bak.** | Close the app. Rename `plainshell.vault` to something else, then rename `plainshell.vault.bak` to `plainshell.vault`. The last change is lost. |
 | **The vault is already open in another window.** | The app is already running. Look for its window. |
 | **Could not find “web-1.example.com”.** | The address has a typing error, or you are not connected to the network. Some servers need a VPN. |
 | **The server cannot be reached.** | Check the address and the port. The server may be off, or a firewall may be in the way. |
@@ -183,6 +183,6 @@ The app contacts only the servers you connect to. It sends no statistics and doe
 | **This server does not accept a password.** | The message says what the server accepts. Edit the server and change **Sign in with**. |
 | **The server does not offer file transfer.** | File transfer (SFTP) is switched off on that server. The terminal still works. |
 
-If you forgot your master password, the vault cannot be opened. Close the app, delete `vault.trv` and `vault.trv.bak`, and start again.
+If you forgot your master password, the vault cannot be opened. Close the app, delete `plainshell.vault` and `plainshell.vault.bak`, and start again.
 
 To report a problem, open an issue on the project's page. Leave out passwords, private keys and the names of your servers. For a security problem, see [SECURITY.md](../SECURITY.md) instead.

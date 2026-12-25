@@ -17,7 +17,7 @@ use gpui_kit::{
     div,
     prelude::*,
 };
-use termirust_ssh::files::{Answer, Entry, FileError, Kind};
+use plainshell_ssh::files::{Answer, Entry, FileError, Kind};
 
 use super::{Disk, list::List, name};
 use crate::{

@@ -8,7 +8,7 @@ use zeroize::Zeroizing;
 
 use crate::DataKey;
 
-const SERVICE: &str = "TermiRust vault";
+const SERVICE: &str = "Plainshell vault";
 
 #[derive(Debug, thiserror::Error)]
 #[error("This device's credential store could not be used: {0}")]

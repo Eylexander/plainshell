@@ -20,7 +20,7 @@ use gpui_kit::{
     prelude::*,
     px, transparent_black,
 };
-use termirust_ssh::files::{Entry, Kind};
+use plainshell_ssh::files::{Entry, Kind};
 
 use crate::{actions::COLUMN, ui};
 

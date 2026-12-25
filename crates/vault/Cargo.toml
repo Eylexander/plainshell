@@ -1,5 +1,5 @@
 [package]
-name = "termirust-vault"
+name = "plainshell-vault"
 description = "Saved hosts, keys and snippets, encrypted at rest."
 version.workspace = true
 edition.workspace = true

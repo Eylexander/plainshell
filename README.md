@@ -1,10 +1,10 @@
-# TermiRust
+# Plainshell
 
 A simple, polished SSH client for Windows: a terminal, a file browser and saved commands for all your servers. Free, open source, and no account needed.
 
 ![A terminal next to the list of servers](docs/images/terminal-light.png)
 
-> **Not released yet.** Version 0.1.0 is almost ready. "TermiRust" is a working name and will probably change before then. Until the first release, you can [build it from source](#build-from-source).
+> **Not released yet.** Version 0.1.0 is almost ready. Until the first release, you can [build it from source](#build-from-source).
 
 ## What it does
 

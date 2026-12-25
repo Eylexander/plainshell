@@ -2,7 +2,7 @@
 #![allow(dead_code)]
 
 use async_channel::Receiver;
-use termirust_ssh::{
+use plainshell_ssh::{
     DEFAULT_TIMEOUT, Error, Event, Files, SignIn, Target, Zeroizing,
     files::{Entry, FileError, RemotePath},
     open_files,

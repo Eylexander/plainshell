@@ -483,7 +483,7 @@ fn remote_name(name: &std::ffi::OsStr) -> Option<&[u8]> {
 /// A name that is short enough for every server and that nothing else uses.
 fn temporary_name() -> Result<String, FileError> {
     let random = getrandom::u64().map_err(|e| FileError::other(&e.to_string()))?;
-    Ok(format!(".termirust-{random:016x}.part"))
+    Ok(format!(".plainshell-{random:016x}.part"))
 }
 
 struct Upload<'a>(&'a Job);
@@ -652,7 +652,7 @@ impl Way for Download<'_> {
 
 fn temporary_file(folder: &Path) -> io::Result<NamedTempFile> {
     let mut builder = tempfile::Builder::new();
-    builder.prefix(".termirust-").suffix(".part");
+    builder.prefix(".plainshell-").suffix(".part");
     // Like any other new file, instead of readable by the owner only.
     #[cfg(unix)]
     builder.permissions(std::os::unix::fs::PermissionsExt::from_mode(0o666));

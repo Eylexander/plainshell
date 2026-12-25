@@ -1,4 +1,4 @@
-use termirust_terminal::PlainText;
+use plainshell_terminal::PlainText;
 
 fn plain(pieces: &[&[u8]]) -> String {
     let mut plain = PlainText::new(1000);

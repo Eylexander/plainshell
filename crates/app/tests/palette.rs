@@ -2,7 +2,7 @@ mod common;
 
 use common::{Harness, connected, host, known, row, server::TestServer, shortcut, snippet};
 use gpui_kit::{TestAppContext, test::TestWindowExt};
-use termirust_vault::{Contents, Host, Snippet};
+use plainshell_vault::{Contents, Host, Snippet};
 
 /// Two hosts that work, and some snippets.
 async fn start(cx: &TestAppContext, server: &TestServer, snippets: &[Snippet]) -> (Harness, Host) {

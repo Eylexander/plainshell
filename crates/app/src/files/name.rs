@@ -11,7 +11,7 @@ use gpui_kit::{
     div,
     prelude::*,
 };
-use termirust_ssh::files::Answer;
+use plainshell_ssh::files::Answer;
 
 use crate::ui;
 

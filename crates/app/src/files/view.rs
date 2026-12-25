@@ -18,7 +18,7 @@ use gpui_kit::{
     div,
     prelude::*,
 };
-use termirust_ssh::{
+use plainshell_ssh::{
     Target,
     files::{Copy, Entry, Files, Kind, RemotePath, local, open_files},
 };

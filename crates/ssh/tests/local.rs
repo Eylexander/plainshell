@@ -1,6 +1,6 @@
 use std::{fs, path::Path};
 
-use termirust_ssh::files::{FileError, Kind, RemotePath, local};
+use plainshell_ssh::files::{FileError, Kind, RemotePath, local};
 
 #[test]
 fn lists_what_is_in_a_folder() {

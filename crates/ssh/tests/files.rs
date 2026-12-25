@@ -5,11 +5,11 @@ mod support;
 use std::time::{Duration, SystemTime};
 
 use client::{Client, connect, wait};
-use support::{Rules, TestServer, sftp::Node};
-use termirust_ssh::{
+use plainshell_ssh::{
     Error, Event,
     files::{FileError, Kind, RemotePath},
 };
+use support::{Rules, TestServer, sftp::Node};
 
 #[test]
 fn lists_what_is_in_a_folder() {

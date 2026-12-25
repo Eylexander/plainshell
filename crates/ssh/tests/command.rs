@@ -12,8 +12,8 @@ use std::{
 
 use async_channel::Receiver;
 use client::{target, wait};
+use plainshell_ssh::{Command, Error, Event, Exit, Output, run_command};
 use support::{Rules, TestServer, wait_until};
-use termirust_ssh::{Command, Error, Event, Exit, Output, run_command};
 
 #[derive(Clone, Default)]
 struct Text(Arc<Mutex<Vec<u8>>>);

@@ -11,8 +11,8 @@ use gpui_kit::{
     div,
     prelude::*,
 };
-use termirust_ssh::keys::{KeyError, inspect};
-use termirust_vault::{KeyId, Secret, StoredKey};
+use plainshell_ssh::keys::{KeyError, inspect};
+use plainshell_vault::{KeyId, Secret, StoredKey};
 
 use crate::ui;
 

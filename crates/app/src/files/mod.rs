@@ -12,7 +12,7 @@ use std::{
 };
 
 use gpui_kit::BackgroundExecutor;
-use termirust_ssh::files::{Answer, Entry, FileError, Files, RemotePath, local};
+use plainshell_ssh::files::{Answer, Entry, FileError, Files, RemotePath, local};
 
 pub use view::FilesView;
 

@@ -6,8 +6,8 @@ use common::{
     shortcut, snippet,
 };
 use gpui_kit::{ScrollDelta, TestAppContext, point, px, test::TestWindowExt};
+use plainshell_vault::{Auth, Contents, Host, KnownServer};
 use std::time::Duration;
-use termirust_vault::{Auth, Contents, Host, KnownServer};
 
 fn server(check: u32) -> TestServer {
     TestServer::start(Rules {

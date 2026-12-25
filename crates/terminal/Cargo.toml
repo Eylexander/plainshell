@@ -1,5 +1,5 @@
 [package]
-name = "termirust-terminal"
+name = "plainshell-terminal"
 description = "Terminal state and input encoding, independent of any user interface."
 version.workspace = true
 edition.workspace = true

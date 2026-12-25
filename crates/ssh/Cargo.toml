@@ -1,5 +1,5 @@
 [package]
-name = "termirust-ssh"
+name = "plainshell-ssh"
 description = "SSH connections: sign-in, server identity, shells, file transfer and commands."
 version.workspace = true
 edition.workspace = true

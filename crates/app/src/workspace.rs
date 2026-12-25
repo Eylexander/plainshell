@@ -18,8 +18,8 @@ use gpui_kit::{
     div,
     prelude::*,
 };
-use termirust_ssh::{DEFAULT_TIMEOUT, Identity, SignIn, Target, Zeroizing};
-use termirust_vault::{Auth, Contents, Host, HostId, KeyId, Secret, SnippetId, Vault, by_group};
+use plainshell_ssh::{DEFAULT_TIMEOUT, Identity, SignIn, Target, Zeroizing};
+use plainshell_vault::{Auth, Contents, Host, HostId, KeyId, Secret, SnippetId, Vault, by_group};
 
 use crate::{
     NAME,

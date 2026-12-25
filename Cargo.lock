@@ -6049,6 +6049,65 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548"
 
 [[package]]
+name = "plainshell"
+version = "0.1.0"
+dependencies = [
+ "async-channel",
+ "directories",
+ "embed-resource",
+ "gpui-kit",
+ "jiff 1.1.1",
+ "plainshell-ssh",
+ "plainshell-terminal",
+ "plainshell-vault",
+ "rand 0.10.5",
+ "russh",
+ "russh-sftp",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
+name = "plainshell-ssh"
+version = "0.1.0"
+dependencies = [
+ "async-channel",
+ "getrandom 0.4.4",
+ "rand 0.10.5",
+ "russh",
+ "russh-sftp",
+ "tempfile",
+ "thiserror 2.0.24",
+ "tokio",
+ "zeroize",
+]
+
+[[package]]
+name = "plainshell-terminal"
+version = "0.1.0"
+dependencies = [
+ "alacritty_terminal",
+]
+
+[[package]]
+name = "plainshell-vault"
+version = "0.1.0"
+dependencies = [
+ "argon2",
+ "chacha20poly1305",
+ "getrandom 0.4.4",
+ "keyring",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.24",
+ "uuid",
+ "zeroize",
+]
+
+[[package]]
 name = "plotters"
 version = "0.3.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -8089,65 +8148,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "06794f8f6c5c898b3275aebefa6b8a1cb24cd2c6c79397ab15774837a0bc5755"
 dependencies = [
  "winapi-util",
-]
-
-[[package]]
-name = "termirust"
-version = "0.1.0"
-dependencies = [
- "async-channel",
- "directories",
- "embed-resource",
- "gpui-kit",
- "jiff 1.1.1",
- "rand 0.10.5",
- "russh",
- "russh-sftp",
- "serde",
- "serde_json",
- "tempfile",
- "termirust-ssh",
- "termirust-terminal",
- "termirust-vault",
- "tokio",
-]
-
-[[package]]
-name = "termirust-ssh"
-version = "0.1.0"
-dependencies = [
- "async-channel",
- "getrandom 0.4.4",
- "rand 0.10.5",
- "russh",
- "russh-sftp",
- "tempfile",
- "thiserror 2.0.24",
- "tokio",
- "zeroize",
-]
-
-[[package]]
-name = "termirust-terminal"
-version = "0.1.0"
-dependencies = [
- "alacritty_terminal",
-]
-
-[[package]]
-name = "termirust-vault"
-version = "0.1.0"
-dependencies = [
- "argon2",
- "chacha20poly1305",
- "getrandom 0.4.4",
- "keyring",
- "serde",
- "serde_json",
- "tempfile",
- "thiserror 2.0.24",
- "uuid",
- "zeroize",
 ]
 
 [[package]]

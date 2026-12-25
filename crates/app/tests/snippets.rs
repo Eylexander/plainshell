@@ -2,7 +2,7 @@ mod common;
 
 use common::{Harness, host, snippet};
 use gpui_kit::{TestAppContext, test::TestWindowExt};
-use termirust_vault::{Contents, Snippet};
+use plainshell_vault::{Contents, Snippet};
 
 fn with_snippets(snippets: impl Into<Vec<Snippet>>) -> Contents {
     Contents {

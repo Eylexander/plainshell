@@ -2,7 +2,7 @@
 
 use std::{fs, process::Command};
 
-use termirust_ssh::keys::{KeyError, KeyInfo, inspect};
+use plainshell_ssh::keys::{KeyError, KeyInfo, inspect};
 
 struct Generated {
     private: String,

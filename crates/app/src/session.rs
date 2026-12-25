@@ -8,7 +8,7 @@ use gpui_kit::{
     div,
     prelude::*,
 };
-use termirust_vault::Vault;
+use plainshell_vault::Vault;
 
 use crate::{
     NAME, actions::CloseWindow, device::Device, gate::Gate, settings::Settings, theme,

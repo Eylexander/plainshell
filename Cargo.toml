@@ -10,9 +10,9 @@ license = "GPL-3.0-only"
 publish = false
 
 [workspace.dependencies]
-termirust-ssh = { path = "crates/ssh" }
-termirust-terminal = { path = "crates/terminal" }
-termirust-vault = { path = "crates/vault" }
+plainshell-ssh = { path = "crates/ssh" }
+plainshell-terminal = { path = "crates/terminal" }
+plainshell-vault = { path = "crates/vault" }
 
 # Pins the matching GPUI release. Upgrade on its own, never alongside other changes.
 gpui-kit = "=1.1.0"

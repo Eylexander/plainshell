@@ -15,8 +15,8 @@ use gpui_kit::{
     WindowOptions, point, px,
     test::{ClickOptions, TestAppContextExt, TestWindowExt},
 };
-use termirust::{MIN_WINDOW_SIZE, device::Device, session::Session};
-use termirust_vault::{
+use plainshell::{MIN_WINDOW_SIZE, device::Device, session::Session};
+use plainshell_vault::{
     Auth, Contents, DataKey, Host, HostId, KnownServer, Secret, Snippet, SnippetId, Vault,
 };
 
@@ -61,7 +61,7 @@ impl Harness {
     pub async fn start(cx: &TestAppContext, prepare: impl FnOnce(&Path, &MemoryStore)) -> Self {
         let cx = cx.clone();
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("vault.trv");
+        let path = dir.path().join("plainshell.vault");
         let home = dir.path().join("home");
         fs::create_dir(&home).unwrap();
         let store = Rc::new(MemoryStore(Mutex::default(), home));
@@ -69,7 +69,7 @@ impl Harness {
 
         // Connections run on real threads, which tests forbid by default.
         cx.executor().allow_parking();
-        cx.update(|cx| termirust::init(dir.path(), cx));
+        cx.update(|cx| plainshell::init(dir.path(), cx));
         let (vault_path, key_store) = (path.clone(), store.clone());
         let (window, session) = cx
             .update(|cx| {

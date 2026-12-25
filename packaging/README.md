@@ -12,7 +12,7 @@ Windows is the only platform with releases for now. CI is set up to build and te
 Anyone can check that a file was built there and not by someone else:
 
 ```
-gh attestation verify termirust-0.1.0-windows-x64-setup.exe --repo OWNER/REPOSITORY
+gh attestation verify plainshell-0.1.0-windows-x64-setup.exe --repo OWNER/REPOSITORY
 ```
 
 ## On your own computer

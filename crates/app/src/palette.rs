@@ -14,7 +14,7 @@ use gpui_kit::{
     prelude::*,
     px, transparent_black,
 };
-use termirust_vault::{Host, Snippet, SnippetId, search_snippets};
+use plainshell_vault::{Host, Snippet, SnippetId, search_snippets};
 
 use crate::{
     actions::{

@@ -20,8 +20,8 @@ use gpui_kit::{
     div,
     prelude::*,
 };
-use termirust_ssh::{Output, Replier, Shell, Target, open_shell};
-use termirust_terminal::{Feeder, Mode, Notice, Scroll, Size, Terminal, input};
+use plainshell_ssh::{Output, Replier, Shell, Target, open_shell};
+use plainshell_terminal::{Feeder, Mode, Notice, Scroll, Size, Terminal, input};
 
 use super::{
     find::FindBar,

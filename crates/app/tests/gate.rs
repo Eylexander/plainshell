@@ -2,7 +2,7 @@ mod common;
 
 use common::{Harness, PASSWORD};
 use gpui_kit::{TestAppContext, test::TestWindowExt};
-use termirust_vault::{Secret, Vault};
+use plainshell_vault::{Secret, Vault};
 
 fn existing_vault(path: &std::path::Path, _: &common::MemoryStore) {
     Vault::create(path, &Secret::new(PASSWORD.into())).unwrap();
@@ -92,7 +92,7 @@ async fn remembers_only_when_asked(cx: &mut TestAppContext) {
 async fn outdated_remembered_key_falls_back_to_password(cx: &mut TestAppContext) {
     let mut h = Harness::start(cx, |path, store| {
         let mut vault = Vault::create(path, &Secret::new("first password".into())).unwrap();
-        termirust::device::Device::store(store, vault.data_key()).unwrap();
+        plainshell::device::Device::store(store, vault.data_key()).unwrap();
         let new = vault.password_change().prepare(
             &Secret::new("first password".into()),
             &Secret::new(PASSWORD.into()),

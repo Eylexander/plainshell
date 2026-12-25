@@ -7,12 +7,12 @@ use std::{
 };
 
 use async_channel::Receiver;
-use russh::keys::{Algorithm, EcdsaCurve, HashAlg, PrivateKey, ssh_key::LineEnding};
-use support::{Rules, TestServer, USER, fingerprint, new_key, wait_until};
-use termirust_ssh::{
+use plainshell_ssh::{
     DEFAULT_TIMEOUT, Error, Event, Identity, Output, Prompt, Shell, SignIn, Target, Zeroizing,
     open_shell,
 };
+use russh::keys::{Algorithm, EcdsaCurve, HashAlg, PrivateKey, ssh_key::LineEnding};
+use support::{Rules, TestServer, USER, fingerprint, new_key, wait_until};
 
 #[derive(Clone, Default)]
 struct Screen(Arc<Mutex<Vec<u8>>>);

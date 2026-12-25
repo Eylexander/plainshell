@@ -9,11 +9,11 @@ use std::{
 };
 
 use client::{Client, connect, wait};
-use support::{Rules, TestServer, sftp::Node, wait_until};
-use termirust_ssh::{
+use plainshell_ssh::{
     Files,
     files::{Arrived, Copy, FileError, Problem, Progress, Transfer},
 };
+use support::{Rules, TestServer, sftp::Node, wait_until};
 
 struct Setup {
     c: Client,

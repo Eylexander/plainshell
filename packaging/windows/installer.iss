@@ -1,6 +1,6 @@
 ; Makes the installer. build.ps1 calls this and gives Source and Output.
 
-#define Exe AddBackslash(Source) + "termirust.exe"
+#define Exe AddBackslash(Source) + "plainshell.exe"
 ; The name and the version come from the program itself.
 #define Name GetStringFileInfo(Exe, "ProductName")
 #define Version GetStringFileInfo(Exe, "ProductVersion")
@@ -25,13 +25,13 @@ MinVersion=10.0.15063
 CloseApplications=yes
 RestartApplications=no
 SetupIconFile=..\icon.ico
-UninstallDisplayIcon={app}\termirust.exe
+UninstallDisplayIcon={app}\plainshell.exe
 UninstallDisplayName={#Name}
 WizardStyle=modern dynamic
 Compression=lzma2/max
 SolidCompression=yes
 OutputDir={#Output}
-OutputBaseFilename=termirust-{#Version}-windows-x64-setup
+OutputBaseFilename=plainshell-{#Version}-windows-x64-setup
 
 [Tasks]
 Name: desktop; Description: "{cm:CreateDesktopIcon}"; Flags: unchecked
@@ -40,11 +40,11 @@ Name: desktop; Description: "{cm:CreateDesktopIcon}"; Flags: unchecked
 Source: "{#AddBackslash(Source)}*"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{autoprograms}\{#Name}"; Filename: "{app}\termirust.exe"
-Name: "{autodesktop}\{#Name}"; Filename: "{app}\termirust.exe"; Tasks: desktop
+Name: "{autoprograms}\{#Name}"; Filename: "{app}\plainshell.exe"
+Name: "{autodesktop}\{#Name}"; Filename: "{app}\plainshell.exe"; Tasks: desktop
 
 [Run]
-Filename: "{app}\termirust.exe"; Description: "{cm:LaunchProgram,{#Name}}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\plainshell.exe"; Description: "{cm:LaunchProgram,{#Name}}"; Flags: nowait postinstall skipifsilent
 
 ; The uninstaller removes only what it installed. The vault and the settings are somewhere else and stay.
 
@@ -54,7 +54,7 @@ function Running: Boolean;
 var
   Exe: String;
 begin
-  Exe := ExpandConstant('{app}\termirust.exe');
+  Exe := ExpandConstant('{app}\plainshell.exe');
   Result := False;
   if FileExists(Exe) then
     try

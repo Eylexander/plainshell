@@ -12,7 +12,7 @@ use gpui_kit::{
     prelude::*,
     px,
 };
-use termirust_vault::Host;
+use plainshell_vault::Host;
 
 const PAGE_WIDTH: Pixels = px(560.);
 

@@ -15,7 +15,7 @@ use gpui_kit::{
     prelude::*,
     px, relative, uniform_list,
 };
-use termirust_ssh::files::{Arrived, Copy, FileError, Files, Problem, Progress};
+use plainshell_ssh::files::{Arrived, Copy, FileError, Files, Problem, Progress};
 
 use crate::ui;
 

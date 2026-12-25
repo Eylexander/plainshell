@@ -16,7 +16,7 @@ struct Fixture {
 impl Fixture {
     fn new() -> Self {
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("vault.trv");
+        let path = dir.path().join("plainshell.vault");
         Self { _dir: dir, path }
     }
 
@@ -252,7 +252,7 @@ fn old_password_opens_neither_file_nor_backup_after_change() {
 #[test]
 fn version_1_fixture_still_opens() {
     let f = Fixture::new();
-    fs::write(&f.path, include_bytes!("../../tests/fixtures/v1.trv")).unwrap();
+    fs::write(&f.path, include_bytes!("../../tests/fixtures/v1.vault")).unwrap();
     let vault = f.open(PASSWORD).unwrap();
     assert_eq!(vault.contents().hosts[0].name, "fixture-host");
     assert!(vault.contents().known_servers.is_empty());
@@ -267,7 +267,7 @@ fn write_fixture() {
     vault
         .update(|c| c.upsert_host(host("fixture-host")))
         .unwrap();
-    let out = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/v1.trv");
+    let out = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/v1.vault");
     fs::copy(&f.path, out).unwrap();
 }
 

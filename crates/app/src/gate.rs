@@ -14,7 +14,7 @@ use gpui_kit::{
     prelude::*,
     px,
 };
-use termirust_vault::{MIN_PASSWORD_CHARS, Secret, Vault, VaultError};
+use plainshell_vault::{MIN_PASSWORD_CHARS, Secret, Vault, VaultError};
 
 use crate::{device::Device, ui};
 

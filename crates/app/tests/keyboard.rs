@@ -10,7 +10,7 @@ use common::{
     snippet,
 };
 use gpui_kit::{Role, TestAppContext, base::test_support::snapshots, test::TestWindowExt};
-use termirust_vault::{Auth, Contents, Host, Secret};
+use plainshell_vault::{Auth, Contents, Host, Secret};
 
 fn hosts(names: &[&str]) -> Vec<Host> {
     names.iter().map(|name| host(name)).collect()

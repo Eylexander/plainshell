@@ -4,7 +4,7 @@ use gpui_kit::{
     App, Context, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point,
     ScrollEvent, Window,
 };
-use termirust_terminal::{
+use plainshell_terminal::{
     Cell, Mode, Scroll, SelectKind, Side,
     input::{self, Button, Modifiers, MouseAction, Wheel},
 };

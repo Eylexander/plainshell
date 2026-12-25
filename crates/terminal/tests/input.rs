@@ -1,4 +1,4 @@
-use termirust_terminal::{
+use plainshell_terminal::{
     Cell, Mode,
     input::{Button, Modifiers, MouseAction, Wheel, key, mouse, paste, paste_runs_commands, wheel},
 };

@@ -2,7 +2,7 @@ mod common;
 
 use common::{Harness, host, private_key};
 use gpui_kit::TestAppContext;
-use termirust_vault::{Auth, Contents};
+use plainshell_vault::{Auth, Contents};
 
 async fn import(h: &mut Harness, name: &str, private: &str) {
     h.fill("key-name", name);

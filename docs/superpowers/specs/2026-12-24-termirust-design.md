@@ -1,5 +1,7 @@
 # TermiRust: a simple, polished SSH client in Rust
 
+> The final name is **Plainshell**, chosen on 2026-12-25. This document and the plans keep the working name.
+
 ## Context
 
 You want your own version of Termius, written entirely in Rust and released publicly. The project folder is empty, so this is a new project.

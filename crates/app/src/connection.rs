@@ -13,8 +13,8 @@ use gpui_kit::{
     prelude::*,
     px,
 };
-use termirust_ssh::{Error, Event, Identity, Reply, Target};
-use termirust_vault::KnownServer;
+use plainshell_ssh::{Error, Event, Identity, Reply, Target};
+use plainshell_vault::KnownServer;
 
 use crate::{
     NAME,

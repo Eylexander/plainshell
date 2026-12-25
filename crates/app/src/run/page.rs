@@ -14,7 +14,7 @@ use gpui_kit::{
     div,
     prelude::*,
 };
-use termirust_vault::{Host, HostId, Snippet, SnippetId, search};
+use plainshell_vault::{Host, HostId, Snippet, SnippetId, search};
 
 use super::RunView;
 use crate::{

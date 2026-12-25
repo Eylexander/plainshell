@@ -6,7 +6,7 @@ use common::{
     shortcut,
 };
 use gpui_kit::{TestAppContext, VisualTestContext, px, size, test::TestWindowExt};
-use termirust_vault::{Auth, Contents, Host, KnownServer};
+use plainshell_vault::{Auth, Contents, Host, KnownServer};
 
 fn contents(host: &Host, saved: Option<KnownServer>) -> Contents {
     Contents {

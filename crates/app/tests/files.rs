@@ -8,7 +8,7 @@ use common::{
     shortcut,
 };
 use gpui_kit::{TestAppContext, test::TestWindowExt};
-use termirust_vault::{Contents, Host};
+use plainshell_vault::{Contents, Host};
 
 use Side::{Local, Remote};
 

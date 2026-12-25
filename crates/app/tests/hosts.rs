@@ -2,7 +2,7 @@ mod common;
 
 use common::{Harness, host, row};
 use gpui_kit::{TestAppContext, test::TestWindowExt};
-use termirust_vault::{Auth, Contents, Host, Secret};
+use plainshell_vault::{Auth, Contents, Host, Secret};
 
 /// Opens a host's form the way a person does: select it, then choose Edit.
 fn edit(h: &mut Harness, host: &Host) {

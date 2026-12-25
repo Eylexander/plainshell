@@ -3,7 +3,7 @@ use std::{
     time::Instant,
 };
 
-use termirust_terminal::{
+use plainshell_terminal::{
     Cell, CursorShape, Feeder, Frame, HighlightKind, Notice, Palette, Rgb, Run, Scroll, SelectKind,
     Side, Size, Terminal,
 };

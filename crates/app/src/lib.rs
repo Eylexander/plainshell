@@ -1,4 +1,4 @@
-//! The TermiRust desktop interface.
+//! The Plainshell desktop interface.
 
 use std::path::Path;
 

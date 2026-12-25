@@ -66,7 +66,7 @@ jobs:
             -o StrictModes=no -o PidFile=none -o ListenAddress=127.0.0.1 \
             -o "Subsystem=sftp internal-sftp"
           TEST_SSH_PORT=2222 TEST_SSH_USER="$USER" TEST_SSH_KEY="$RUNNER_TEMP/user_key" \
-            cargo test -p termirust-ssh --test openssh --locked -- --ignored
+            cargo test -p plainshell-ssh --test openssh --locked -- --ignored
 
   dependencies:
     runs-on: ubuntu-24.04

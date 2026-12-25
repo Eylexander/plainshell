@@ -14,7 +14,7 @@ use gpui_kit::{
     prelude::*,
     px, transparent_black,
 };
-use termirust_vault::{Host, HostId, by_group, search};
+use plainshell_vault::{Host, HostId, by_group, search};
 
 use crate::{
     actions::{ConnectHost, FirstHost, HOSTS, LastHost, NextHost, PreviousHost, SEARCH, ToHosts},

@@ -25,9 +25,9 @@ use gpui_kit::{
     prelude::*,
     px, transparent_black,
 };
-use termirust_ssh::{Command, Error, Exit, Output, Target, run_command};
-use termirust_terminal::PlainText;
-use termirust_vault::{HostId, Snippet};
+use plainshell_ssh::{Command, Error, Exit, Output, Target, run_command};
+use plainshell_terminal::PlainText;
+use plainshell_vault::{HostId, Snippet};
 
 use crate::{
     actions::{Close, NextTab, OpenTerminal, PreviousTab, SESSION},

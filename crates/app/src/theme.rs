@@ -6,7 +6,7 @@ use gpui_kit::{
     App, Window, WindowAppearance,
     component::{Theme, ThemeMode},
 };
-use termirust_terminal::Palette;
+use plainshell_terminal::Palette;
 
 use crate::settings::{Settings, ThemeChoice};
 

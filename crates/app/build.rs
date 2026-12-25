@@ -4,7 +4,7 @@ use std::{env, error::Error, fs, path::Path};
 
 /// The name of the app. The installer reads it from the finished program. Only the entry in the
 /// system's store of passwords, in the vault's `remember.rs`, has it as well.
-const NAME: &str = "TermiRust";
+const NAME: &str = "Plainshell";
 
 fn main() -> Result<(), Box<dyn Error>> {
     println!("cargo::rerun-if-changed=build.rs");
@@ -43,8 +43,8 @@ BEGIN
       VALUE "Comments", "{description}"
       VALUE "ProductVersion", "{version}"
       VALUE "FileVersion", "{version}"
-      VALUE "InternalName", "termirust"
-      VALUE "OriginalFilename", "termirust.exe"
+      VALUE "InternalName", "plainshell"
+      VALUE "OriginalFilename", "plainshell.exe"
       VALUE "LegalCopyright", "Free software under the GNU General Public License, version 3"
     END
   END

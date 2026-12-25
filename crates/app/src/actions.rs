@@ -3,7 +3,7 @@
 use gpui_kit::{App, KeyBinding, NoAction, actions};
 
 actions!(
-    termirust,
+    plainshell,
     [
         Copy,
         Paste,

@@ -1,5 +1,5 @@
 [package]
-name = "termirust"
+name = "plainshell"
 description = "A simple, polished SSH client."
 version.workspace = true
 edition.workspace = true
@@ -14,9 +14,9 @@ gpui-kit.workspace = true
 jiff.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-termirust-ssh.workspace = true
-termirust-terminal.workspace = true
-termirust-vault.workspace = true
+plainshell-ssh.workspace = true
+plainshell-terminal.workspace = true
+plainshell-vault.workspace = true
 
 [build-dependencies]
 embed-resource.workspace = true

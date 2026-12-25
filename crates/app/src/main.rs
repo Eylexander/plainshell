@@ -4,7 +4,7 @@
 use std::rc::Rc;
 
 use gpui_kit::{AppContext, TitlebarOptions, WindowOptions, application, component::TitleBar};
-use termirust::{
+use plainshell::{
     MIN_WINDOW_SIZE, NAME,
     device::{ThisDevice, vault_path},
     icons::Icons,
@@ -14,12 +14,12 @@ use termirust::{
 
 fn main() {
     let Some(path) = vault_path() else {
-        eprintln!("{NAME} could not find your data folder. Set TERMIRUST_DATA_DIR to choose one.");
+        eprintln!("{NAME} could not find your data folder. Set PLAINSHELL_DATA_DIR to choose one.");
         std::process::exit(1);
     };
     application().with_assets(Icons).run(move |cx| {
         let folder = path.parent().expect("the vault is in a folder");
-        termirust::init(folder, cx);
+        plainshell::init(folder, cx);
 
         let options = WindowOptions {
             window_bounds: Some(Settings::window_bounds(cx)),

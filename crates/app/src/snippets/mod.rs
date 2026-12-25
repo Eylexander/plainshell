@@ -4,7 +4,7 @@ mod form;
 mod page;
 
 use gpui_kit::{Context, Window, component::input::InputState, prelude::*};
-use termirust_vault::SnippetId;
+use plainshell_vault::SnippetId;
 
 pub use form::SnippetForm;
 use form::SnippetFormEvent;

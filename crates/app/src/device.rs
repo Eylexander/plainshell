@@ -3,8 +3,8 @@
 
 use std::path::PathBuf;
 
-use termirust_ssh::files::local;
-use termirust_vault::{DataKey, remember};
+use plainshell_ssh::files::local;
+use plainshell_vault::{DataKey, remember};
 
 /// This device, or a stand-in for tests.
 pub trait Device {
@@ -39,13 +39,13 @@ impl Device for ThisDevice {
     }
 }
 
-/// `TERMIRUST_DATA_DIR` overrides the platform's usual folder.
+/// `PLAINSHELL_DATA_DIR` overrides the platform's usual folder.
 pub fn vault_path() -> Option<PathBuf> {
-    let folder = match std::env::var_os("TERMIRUST_DATA_DIR") {
+    let folder = match std::env::var_os("PLAINSHELL_DATA_DIR") {
         Some(folder) => folder.into(),
         None => directories::ProjectDirs::from("", "", crate::NAME)?
             .data_dir()
             .to_path_buf(),
     };
-    Some(folder.join("vault.trv"))
+    Some(folder.join("plainshell.vault"))
 }
