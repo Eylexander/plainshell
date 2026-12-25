@@ -143,9 +143,11 @@ async fn keys_the_window_normally_uses_reach_the_server(cx: &mut TestAppContext)
         h.press(key);
         server.wait_for_log(&format!("typed {bytes:?}"));
     }
-    h.ui(|window, cx| window.input("é@", cx));
-    server.wait_for_log("typed \"é\"");
-    server.wait_for_log("typed \"@\"");
+    // One at a time, as the server may get what is typed quickly in one piece.
+    for text in ["é", "@"] {
+        h.ui(|window, cx| window.input(text, cx));
+        server.wait_for_log(&format!("typed {text:?}"));
+    }
 }
 
 #[gpui_kit::test]
