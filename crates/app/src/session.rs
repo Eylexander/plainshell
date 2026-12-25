@@ -115,12 +115,15 @@ impl Session {
 }
 
 impl Render for Session {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let screen: AnyElement = match &self.screen {
             Screen::Locked(gate) => div()
                 .v_flex()
                 .size_full()
-                .child(ui::title_bar(cx).child(ui::logo(px(18.))))
+                // There is nothing in it except for the buttons of the window.
+                .when(!ui::has_system_bar(window), |screen| {
+                    screen.child(ui::title_bar(cx).child(ui::logo(px(18.))))
+                })
                 .child(div().flex_1().min_h_0().child(gate.clone()))
                 .into_any_element(),
             // Its tabs are in the title bar.

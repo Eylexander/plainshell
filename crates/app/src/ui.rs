@@ -1,8 +1,8 @@
 //! Small pieces shared by several screens.
 
 use gpui_kit::{
-    AnyElement, App, Div, Entity, IntoElement, Pixels, Role, ScrollHandle, SharedString,
-    TestSupportExt,
+    AnyElement, App, Decorations, Div, Entity, IntoElement, Pixels, Role, ScrollHandle,
+    SharedString, TestSupportExt, Window,
     component::{
         ActiveTheme, Icon, IconName, StyledExt, TitleBar,
         button::{Button, ButtonVariants},
@@ -31,6 +31,12 @@ pub fn title_bar(cx: &App) -> TitleBar {
         .bg(theme::look(cx).bar)
         // Only Linux needs this. The others ask the window by themselves.
         .on_close_window(|_, window, cx| window.dispatch_action(Box::new(CloseWindow), cx))
+}
+
+/// Whether the desktop draws a title bar of its own above the window.
+pub fn has_system_bar(window: &Window) -> bool {
+    // Elsewhere the answer means something else.
+    cfg!(target_os = "linux") && matches!(window.window_decorations(), Decorations::Server)
 }
 
 /// The app's icon: two lines, or two hosts, and the cursor.
@@ -120,6 +126,15 @@ pub fn main_button(id: &'static str, label: &'static str) -> Button {
     Button::new(id)
         .primary()
         .icon(IconName::Plus)
+        .label(label)
+        .h(TOOL_HEIGHT)
+        .px_4()
+        .rounded(TOOL_RADIUS)
+}
+
+/// Next to the main one.
+pub fn second_button(id: &'static str, label: &'static str) -> Button {
+    Button::new(id)
         .label(label)
         .h(TOOL_HEIGHT)
         .px_4()

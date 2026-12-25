@@ -3,11 +3,11 @@
 use std::rc::Rc;
 
 use gpui_kit::{
-    Action, App, Context, Entity, IntoElement, Render, Role, SharedString, TestSupportExt,
-    WeakEntity, Window,
+    Action, App, Context, Entity, EntityId, IntoElement, Render, Role, SharedString,
+    TestSupportExt, WeakEntity, Window,
     assets::IconName,
     component::{
-        ActiveTheme, Icon, Sizable, StyledExt, WindowExt,
+        ActiveTheme, Icon, Placement, Sizable, StyledExt, WindowExt,
         command::{Command, CommandGroup, CommandItem, CommandState},
     },
     div,
@@ -35,19 +35,25 @@ pub(crate) enum Show {
     Snippets,
     /// What can be done with one snippet.
     Snippet(SnippetId),
+    /// What can be shown next to something that is open.
+    Beside(EntityId, Placement),
 }
 
 struct Contents {
     placeholder: SharedString,
     /// The snippet to use, shown above the choices.
     snippet: Option<Snippet>,
+    /// Nobody is asked if there is only one choice.
+    brief: bool,
     groups: Vec<(&'static str, Vec<Entry>)>,
 }
 
 impl Contents {
-    /// Where to go when a snippet can only be used in one way, so that nobody is asked how.
+    /// Where to go without asking.
     fn only_choice(&self) -> Option<Destination> {
-        self.snippet.as_ref()?;
+        if !self.brief {
+            return None;
+        }
         let mut entries = self.groups.iter().flat_map(|(_, entries)| entries);
         match (entries.next()?.choice, entries.next()) {
             (Choice::Go(to), None) => Some(to),
@@ -191,13 +197,24 @@ impl Palette {
         let Some(workspace) = self.workspace.upgrade() else {
             return;
         };
-        match choice {
-            Choice::Go(to) => {
+        let next = match choice {
+            Choice::Snippet(id) => Some(Show::Snippet(id)),
+            Choice::Go(Destination::Tab(TabCommand::SplitRight)) => {
+                workspace.read(cx).beside(Placement::Right)
+            }
+            Choice::Go(Destination::Tab(TabCommand::SplitDown)) => {
+                workspace.read(cx).beside(Placement::Bottom)
+            }
+            Choice::Go(_) => None,
+        };
+        match (next, choice) {
+            (None, Choice::Snippet(_)) => {}
+            (None, Choice::Go(to)) => {
                 window.close_dialog(cx);
                 workspace.update(cx, |workspace, cx| workspace.leave_for(to, window, cx));
             }
-            Choice::Snippet(id) => {
-                let contents = workspace.read(cx).contents(Show::Snippet(id), cx);
+            (Some(show), _) => {
+                let contents = workspace.read(cx).contents(show, cx);
                 if let Some(to) = contents.only_choice() {
                     self.choose(Choice::Go(to), window, cx);
                     return;
@@ -343,12 +360,53 @@ impl Workspace {
                 let groups = vec![("Use this snippet", self.uses(id, cx))];
                 ("What to do with it".into(), snippet, groups)
             }
+            Show::Beside(id, placement) => {
+                let groups = self.neighbours(id, placement, cx);
+                ("What to show next to it".into(), None, groups)
+            }
         };
         Contents {
             placeholder,
             snippet,
+            brief: matches!(show, Show::Snippet(_) | Show::Beside(..)),
             groups,
         }
+    }
+
+    /// What splitting the terminal used last has to ask.
+    fn beside(&self, placement: Placement) -> Option<Show> {
+        let view = self.current_view()?;
+        Some(Show::Beside(view.id(), placement))
+    }
+
+    /// What can be shown next to something. The same host comes first.
+    fn neighbours(
+        &self,
+        id: EntityId,
+        placement: Placement,
+        cx: &App,
+    ) -> Vec<(&'static str, Vec<Entry>)> {
+        let own = self.sessions().find(|s| s.view.id() == id);
+        let own = own.and_then(|s| s.host);
+        let (same, others): (Vec<_>, Vec<_>) = self.hosts().partition(|h| Some(h.id) == own);
+        let connect = same.into_iter().chain(others).map(|host| {
+            let to = Destination::Beside(host.id, id, placement);
+            Entry::host(host.name.clone(), IconName::SquareTerminal, host, to)
+        });
+        let open = self.in_other_tabs(id).map(|(tab, view)| Entry {
+            detail: Some(format!("Tab {}", tab + 1).into()),
+            ..Entry::new(
+                format!("Move {} here", view.name(cx)),
+                view.icon(),
+                Destination::Move(view.id(), id, placement),
+            )
+        });
+        let groups = [
+            ("Connect to", connect.collect::<Vec<_>>()),
+            ("Already open", open.collect()),
+        ];
+        let some = |(_, entries): &(_, Vec<_>)| !entries.is_empty();
+        groups.into_iter().filter(some).collect()
     }
 
     fn uses(&self, id: SnippetId, cx: &App) -> Vec<Entry> {
@@ -384,6 +442,7 @@ impl Workspace {
         actions.extend([
             Entry::new("Hosts", IconName::Server, Destination::Hosts),
             Entry::new("New host", IconName::Plus, Destination::NewHost),
+            Entry::new("Import hosts", IconName::Download, Destination::Import),
             Entry::new("New snippet", IconName::Plus, Destination::NewSnippet),
             Entry::new("Snippets", IconName::Code, Destination::Snippets),
             Entry::new("Keys", IconName::KeyRound, Destination::Keys),

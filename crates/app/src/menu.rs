@@ -22,7 +22,8 @@ pub const MENU: usize = 6;
 impl Workspace {
     pub(crate) fn menu(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
         let on = |page: fn(&Page) -> bool| page(&self.page);
-        let hosts = on(|page| matches!(page, Page::Hosts | Page::Host { .. }));
+        let hosts =
+            on(|page| matches!(page, Page::Hosts | Page::Host { .. } | Page::Import { .. }));
         let snippets = |page: &Page| {
             matches!(
                 page,

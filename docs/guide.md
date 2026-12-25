@@ -4,6 +4,7 @@ Plainshell connects you to servers over SSH. It gives you a terminal, a file bro
 
 - [Install](#install)
 - [Add a server and connect](#add-a-server-and-connect)
+- [Import servers](#import-servers)
 - [Sign in with a key](#sign-in-with-a-key)
 - [The terminal](#the-terminal)
 - [Copy files](#copy-files)
@@ -78,6 +79,28 @@ From then on the app checks that it reaches the same server. If the fingerprint 
 
 That happens when a server was reinstalled. It also happens when someone is trying to read along. Ask whoever runs the server first. Only if the change is expected, choose **Trust the new identity…**
 
+## Import servers
+
+If you already have your servers elsewhere, choose **Import** next to **New host**.
+
+- **Use my SSH config** reads `~/.ssh/config`, the file that the `ssh` command uses. The button is only there if you have one.
+- **Choose a file** takes any file in that format, or a CSV file.
+
+You then see what was found, how each server will sign in, and what needs your attention. Choose the ones you want, then **Import**. Nothing is saved before that, and the file stays as it is.
+
+Private keys that the file names are saved in your vault too. If a key has a passphrase, import it on the **Keys** page first.
+
+### From Termius
+
+Termius can import servers but offers no way to export them. You can enter them in a CSV file with the columns of its own template. Only **Hostname/IP** is required:
+
+```
+Groups,Label,Tags,Hostname/IP,Protocol,Port,Username,Password
+Work,web-1,"linux, production",web-1.example.com,ssh,22,deploy,
+```
+
+If you put passwords in the file, delete it after importing. It is not encrypted.
+
 ## Sign in with a key
 
 1. Choose **Keys** in the menu on the left.
@@ -95,7 +118,13 @@ Every connection opens in a tab at the top of the window. **Home**, the first ta
 
 The cursor on a tab tells how its connection is doing: solid amber when connected, an outline while connecting, and red when it failed or was lost.
 
-The menu at the right end of the tabs can split the terminal, so that you see several at once.
+To see several servers at once, split the terminal with Ctrl+Shift+E or Ctrl+Shift+O, or from the menu at the right end of the tabs. The app asks what to show there:
+
+- **The same server again** is first in the list, so Enter is enough.
+- **Another server:** type a part of its name and press Enter.
+- **Something from another tab:** choose **Move … here**. It stays connected.
+
+You can split as often as there is room. Drag the line between two terminals to change their sizes.
 
 - **Copy:** select text with the mouse, then press Ctrl+Shift+C. Ctrl+C goes to the program on the server and usually stops it.
 - **Paste:** press Ctrl+Shift+V. If that could run several commands at once, the app shows the text and asks first.
@@ -133,6 +162,7 @@ Choose **Snippets** in the menu on the left to save commands you use often.
 Choose **Settings** in the menu on the left to change:
 
 - **Theme:** light, dark, or the same as your system. Terminals follow it.
+- **Use the system's title bar**, on Linux. It adds a row at the top with the same buttons as your other windows. Switch it off for a more compact window. Some desktops, such as GNOME, may not offer one.
 - **Text size** in terminals.
 - **Remember on this device**, and your master password.
 - **Look for updates** once a day, or **Check now**.
@@ -185,7 +215,7 @@ Everything you save is in one folder:
 |---|---|
 | `plainshell.vault` | Your servers, passwords, keys and snippets, encrypted with your master password |
 | `plainshell.vault.bak` | The vault as it was before the last change |
-| `settings.json` | Theme, text size, window size, and whether to look for updates, not encrypted |
+| `settings.json` | Theme, text size, window, and whether to look for updates, not encrypted |
 
 **To make a backup,** copy `plainshell.vault` somewhere safe. **To move to another computer,** install the app there and put `plainshell.vault` in the same folder before you open it.
 

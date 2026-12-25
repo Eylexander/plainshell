@@ -2,7 +2,7 @@
 
 use std::{fs, process::Command};
 
-use plainshell_ssh::keys::{KeyError, KeyInfo, inspect};
+use plainshell_ssh::keys::{KeyError, KeyInfo, fingerprint, inspect};
 
 struct Generated {
     private: String,
@@ -140,4 +140,13 @@ fn rejects_anything_else() {
     for text in ["", "hello", key.public.as_str(), half] {
         assert_eq!(inspect(text, None), Err(KeyError::NotAPrivateKey), "{text}");
     }
+}
+
+#[test]
+fn a_locked_key_from_openssh_still_tells_which_one_it_is() {
+    for passphrase in ["", "secret"] {
+        let key = ed25519(passphrase);
+        assert_eq!(fingerprint(&key.private), Some(key.fingerprint));
+    }
+    assert_eq!(fingerprint("nothing"), None);
 }

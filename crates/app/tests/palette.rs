@@ -262,6 +262,8 @@ async fn actions_go_where_they_say(cx: &mut TestAppContext) {
     h.press("escape");
     h.palette();
     h.pick("Split right");
+    h.settle();
+    h.press("enter");
     h.wait_screens("two terminals", |shown| {
         shown.len() == 2 && shown.iter().all(|text| text.contains('$'))
     });

@@ -191,7 +191,29 @@ impl SettingsPage {
                 Settings::change_in(window, cx, |settings| settings.theme = theme);
                 theme::apply(window, cx);
             });
-        let card = card(cx).child(ui::field("theme", "Theme", group, None, cx));
+        let bar = cfg!(target_os = "linux").then(|| {
+            div()
+                .v_flex()
+                .gap_1()
+                .child(
+                    Switch::new("system-bar")
+                        .label("Use the system's title bar")
+                        .checked(Settings::get(cx).system_bar)
+                        .on_change(|on: &bool, window, cx| {
+                            let on = *on;
+                            Settings::change_in(window, cx, |s| s.system_bar = on);
+                            window.request_decorations(Settings::decorations(cx));
+                        }),
+                )
+                .child(ui::hint(
+                    "Adds a row with the buttons that your other windows have. Some desktops, \
+                     such as GNOME, may not offer one.",
+                    cx,
+                ))
+        });
+        let card = card(cx)
+            .child(ui::field("theme", "Theme", group, None, cx))
+            .children(bar);
         section("Appearance", card)
     }
 

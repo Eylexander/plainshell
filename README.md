@@ -10,7 +10,8 @@ A simple, polished SSH client for Windows and Arch Linux: a terminal, a file bro
 
 - **Keeps your servers together**, with groups, tags and search
 - **Encrypts everything you save**, from passwords to server names, with one master password
-- **Terminals in tabs and split panes**, with find, mouse support and light and dark themes
+- **Terminals in tabs and split panes**, for several servers side by side, with find, mouse support and light and dark themes
+- **Imports servers** from `~/.ssh/config` and from CSV files
 - **Copies files and folders** between your computer and the server, with progress and retry
 - **Runs saved commands**, on one server or on many, with a separate result for each
 - **Checks each server's identity**, and blocks the connection if it changes
@@ -25,7 +26,7 @@ The [user guide](docs/guide.md) covers installing, connecting to a first server,
 
 ## What it cannot do yet
 
-- SSH agents, jump hosts, port forwarding, and importing `~/.ssh/config`. These come next.
+- SSH agents, jump hosts and port forwarding. These come next.
 - macOS, and packages for other kinds of Linux. The code is meant for them too, and you can build it yourself.
 
 ## Build from source

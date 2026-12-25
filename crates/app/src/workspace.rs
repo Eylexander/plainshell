@@ -3,10 +3,10 @@
 use std::{pin::Pin, rc::Rc, time::Duration};
 
 use gpui_kit::{
-    App, Context, Entity, FocusHandle, FutureExt, IntoElement, Render, ScrollHandle, SharedString,
-    Subscription, Window,
+    App, Context, Entity, EntityId, FocusHandle, FutureExt, IntoElement, Render, ScrollHandle,
+    SharedString, Subscription, Window,
     component::{
-        ActiveTheme, StyledExt, WindowExt,
+        ActiveTheme, Placement, StyledExt, WindowExt,
         button::ButtonVariant,
         input::{InputEvent, InputState},
     },
@@ -23,6 +23,7 @@ use crate::{
     },
     device::Device,
     host_form::{HostForm, HostFormEvent},
+    import::{ImportEvent, ImportPage, Known, Person},
     keys_page::{KeysEvent, KeysPage},
     menu::MENU,
     palette::Show,
@@ -74,6 +75,10 @@ pub(crate) enum Page {
         form: Entity<HostForm>,
         _events: Subscription,
     },
+    Import {
+        page: Entity<ImportPage>,
+        _events: Subscription,
+    },
     Keys {
         page: Entity<KeysPage>,
         _events: Subscription,
@@ -105,6 +110,11 @@ pub(crate) enum Destination {
     Host(HostId),
     Connect(HostId),
     Files(HostId),
+    /// A terminal next to something that is open.
+    Beside(HostId, EntityId, Placement),
+    /// Moves the first one, from another tab, next to the second one.
+    Move(EntityId, EntityId, Placement),
+    Import,
     Keys,
     Snippets,
     NewSnippet,
@@ -237,6 +247,14 @@ impl Workspace {
             Destination::Files(id) => {
                 self.open_session(id, Kind::Files, None, window, cx);
             }
+            Destination::Beside(id, other, placement) => {
+                let beside = Some((other, placement));
+                self.open_session(id, Kind::Terminal, beside, window, cx);
+            }
+            Destination::Move(id, other, placement) => {
+                self.move_beside(id, other, placement, window, cx);
+            }
+            Destination::Import => self.open_import(window, cx),
             Destination::Keys => self.open_keys(window, cx),
             Destination::Snippets => self.open_snippets(window, cx),
             Destination::NewSnippet => self.open_snippet_form(None, window, cx),
@@ -474,6 +492,35 @@ impl Workspace {
         );
     }
 
+    fn open_import(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let person = Person {
+            home: self.device.home(),
+            username: self.device.username(),
+        };
+        let known = Known::new(self.vault.contents());
+        let page = cx.new(|_| ImportPage::new(person, known));
+        let _events = cx.subscribe_in(&page, window, |this, page, event, window, cx| match event {
+            ImportEvent::Import { hosts, keys } => {
+                let result = this.vault.update(|contents| {
+                    contents.keys.extend(keys.iter().cloned());
+                    contents.hosts.extend(hosts.iter().cloned());
+                });
+                if let Err(error) = result {
+                    page.update(cx, |page, cx| page.show_error(error.to_string(), cx));
+                    return;
+                }
+                let text = match hosts.len() {
+                    1 => "1 host imported.".into(),
+                    n => format!("{n} hosts imported."),
+                };
+                this.go(Destination::Hosts, window, cx);
+                window.push_notification(text, cx);
+            }
+            ImportEvent::Cancel => this.go(Destination::Hosts, window, cx),
+        });
+        self.page = Page::Import { page, _events };
+    }
+
     fn open_keys(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let page = cx.new(|cx| KeysPage::new(&self.vault.contents().keys, window, cx));
         let _events = cx.subscribe_in(&page, window, |this, _, event, window, cx| match event {
@@ -607,6 +654,7 @@ impl Render for Workspace {
             Page::Tab => None,
             Page::Hosts => Some(self.hosts_page(window, cx)),
             Page::Host { form, .. } => Some(form.clone().into_any_element()),
+            Page::Import { page, .. } => Some(page.clone().into_any_element()),
             Page::Keys { page, .. } => Some(page.clone().into_any_element()),
             Page::Snippets { search, scroll, .. } => Some(self.snippets_page(search, scroll, cx)),
             Page::Snippet { form, .. } => Some(form.clone().into_any_element()),

@@ -84,7 +84,7 @@ impl Tab {
 }
 
 impl View {
-    fn id(&self) -> EntityId {
+    pub fn id(&self) -> EntityId {
         match self {
             Self::Terminal(view) => view.entity_id(),
             Self::Files(view) => view.entity_id(),
@@ -141,7 +141,7 @@ impl View {
         }
     }
 
-    fn name(&self, cx: &App) -> SharedString {
+    pub fn name(&self, cx: &App) -> SharedString {
         match self {
             Self::Terminal(view) => view.read(cx).name(cx),
             Self::Files(view) => view.read(cx).name(cx),
@@ -149,12 +149,21 @@ impl View {
         }
     }
 
-    fn icon(&self) -> IconName {
+    pub fn icon(&self) -> IconName {
         match self {
             Self::Terminal(_) => IconName::SquareTerminal,
             Self::Files(_) => IconName::Folder,
             Self::Run(_) => IconName::Code,
         }
+    }
+
+    /// Takes it out of the place where tabs show things.
+    fn leave(&self, dock: &Entity<DockArea>, window: &mut Window, cx: &mut App) {
+        dock.update(cx, |dock, cx| match self.clone() {
+            Self::Terminal(view) => dock.remove_panel(view, window, cx),
+            Self::Files(view) => dock.remove_panel(view, window, cx),
+            Self::Run(view) => dock.remove_panel(view, window, cx),
+        });
     }
 
     fn mark(&self, cx: &App) -> Mark {
@@ -337,6 +346,48 @@ impl Workspace {
         self.show_tab(at, window, cx);
     }
 
+    /// Terminals and files that could move into the tab with this view, and where they are.
+    pub(crate) fn in_other_tabs(&self, id: EntityId) -> impl Iterator<Item = (usize, &View)> {
+        let own = self.tab_of(id);
+        let tabs = self.tabs.iter().enumerate();
+        let others = tabs.filter(move |(at, _)| Some(*at) != own);
+        let views = others.flat_map(|(at, tab)| tab.sessions.iter().map(move |s| (at, &s.view)));
+        views.filter(|(_, view)| !matches!(view, View::Run(_)))
+    }
+
+    /// Moves something from another tab next to something else. It stays connected.
+    pub(crate) fn move_beside(
+        &mut self,
+        id: EntityId,
+        other: EntityId,
+        placement: Placement,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let (Some(from), Some(to)) = (self.tab_of(id), self.tab_of(other)) else {
+            return;
+        };
+        let tab = &mut self.tabs[from];
+        let at = tab.sessions.iter().position(|s| s.view.id() == id);
+        let Some(at) = at.filter(|_| from != to) else {
+            return;
+        };
+        let session = tab.sessions.remove(at);
+        session.view.leave(&tab.dock, window, cx);
+        match tab.sessions.last() {
+            Some(next) => {
+                if tab.last == id {
+                    tab.last = next.view.id();
+                }
+                tab.tell_panes(cx);
+            }
+            None => {
+                self.tabs.remove(from);
+            }
+        }
+        self.add(session, Some((other, placement)), window, cx);
+    }
+
     /// `host` is the one in question, for a tab with several.
     fn on_session(
         &mut self,
@@ -368,20 +419,19 @@ impl Workspace {
                     None => window.push_notification("This host is no longer saved.", cx),
                 }
             }
-            SessionEvent::Edit
-            | SessionEvent::OpenFiles
-            | SessionEvent::OpenTerminal
-            | SessionEvent::Split(_) => {
+            SessionEvent::Edit | SessionEvent::OpenFiles | SessionEvent::OpenTerminal => {
                 let Some(host) = host else {
                     return;
                 };
-                let (kind, beside) = match event {
-                    SessionEvent::OpenFiles => (Kind::Files, None),
-                    SessionEvent::OpenTerminal => (Kind::Terminal, None),
-                    SessionEvent::Split(placement) => (Kind::Terminal, Some((id, *placement))),
+                let kind = match event {
+                    SessionEvent::OpenFiles => Kind::Files,
+                    SessionEvent::OpenTerminal => Kind::Terminal,
                     _ => return self.leave_for(Destination::Host(host), window, cx),
                 };
-                self.open_session(host, kind, beside, window, cx);
+                self.open_session(host, kind, None, window, cx);
+            }
+            SessionEvent::Split(placement) => {
+                self.open_palette(Show::Beside(id, *placement), window, cx);
             }
             SessionEvent::Step(by) => self.step(*by, window, cx),
             SessionEvent::Focused => {
@@ -462,13 +512,7 @@ impl Workspace {
         let Some(at) = self.tab_of(view.id()) else {
             return;
         };
-        self.tabs[at]
-            .dock
-            .update(cx, |dock, cx| match view.clone() {
-                View::Terminal(view) => dock.remove_panel(view, window, cx),
-                View::Files(view) => dock.remove_panel(view, window, cx),
-                View::Run(view) => dock.remove_panel(view, window, cx),
-            });
+        view.leave(&self.tabs[at].dock, window, cx);
     }
 
     /// Something has been closed. Its tab goes with the last one in it.
@@ -476,6 +520,11 @@ impl Workspace {
         let Some(at) = self.tab_of(id) else {
             return;
         };
+        // It only left another tab, and is in this one now.
+        let tree = self.tabs[at].dock.read(cx).layout(DockPlacement::Center);
+        if tree.is_some_and(|tree| tree.find_panel_node(id.into()).is_some()) {
+            return;
+        }
         let in_front = at == self.tab && matches!(self.page, Page::Tab);
         let tab = &mut self.tabs[at];
         tab.sessions.retain(|s| s.view.id() != id);

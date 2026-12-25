@@ -95,7 +95,7 @@ async fn tabs_are_separate_sessions(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-async fn splitting_opens_the_same_host_beside_it(cx: &mut TestAppContext) {
+async fn enter_splits_with_the_same_host(cx: &mut TestAppContext) {
     let server = TestServer::password("hunter2");
     let (mut h, web, db) = two_hosts(cx, &server).await;
     h.connect(&db);
@@ -106,6 +106,8 @@ async fn splitting_opens_the_same_host_beside_it(cx: &mut TestAppContext) {
     h.wait_screen("got: left");
 
     h.press(shortcut::SPLIT_RIGHT);
+    h.settle();
+    h.press("enter");
     h.wait_screens("two terminals", |shown| {
         shown.len() == 2 && shown.iter().all(|text| text.contains('$'))
     });
@@ -153,6 +155,8 @@ async fn three_side_by_side_all_stay_in_view(cx: &mut TestAppContext) {
     h.wait_screen("$");
     for (count, split) in [(2, shortcut::SPLIT_RIGHT), (3, shortcut::SPLIT_DOWN)] {
         h.press(split);
+        h.settle();
+        h.press("enter");
         h.wait_screens("one more", |shown| {
             shown.len() == count && shown.iter().all(|text| text.contains('$'))
         });
@@ -323,6 +327,119 @@ async fn both_menus_reach_the_terminal(cx: &mut TestAppContext) {
     h.wait_screen("$");
     h.click("menu");
     h.choose("Split right");
+    h.pick("db");
+    h.wait_screens("two terminals", |shown| {
+        shown.len() == 2 && shown.iter().all(|text| text.contains('$'))
+    });
+}
+
+/// The names of the terminals in view, from left to right.
+fn names(h: &mut Harness) -> Vec<String> {
+    h.ui(|window, _| {
+        let shown = window.find_all("terminal");
+        let names = shown.iter().filter_map(|e| e.label());
+        names.map(str::to_owned).collect()
+    })
+}
+
+#[gpui_kit::test]
+async fn a_split_can_show_another_host(cx: &mut TestAppContext) {
+    let server = TestServer::password("hunter2");
+    let (mut h, web, _) = two_hosts(cx, &server).await;
+    h.connect(&web);
+    h.wait_screen("$");
+
+    h.press(shortcut::SPLIT_RIGHT);
+    h.settle();
+    assert!(h.offers("web") && h.offers("db"));
+    // Leaving the question changes nothing.
+    h.press("escape");
+    h.settle();
+    h.type_line("still here");
+    h.wait_screen("got: still here");
+    assert_eq!(server.open_connections(), 1);
+
+    h.press(shortcut::SPLIT_RIGHT);
+    h.settle();
+    h.pick("db");
+    h.wait_screens("both", |shown| {
+        shown.len() == 2 && shown.iter().all(|text| text.contains('$'))
+    });
+    assert_eq!(names(&mut h), ["web", "db"]);
+    // The new one has the keyboard.
+    h.type_line("to db");
+    h.wait_screens("the answer", |shown| shown[1].contains("got: to db"));
+    assert!(!h.exists(("tab", 1usize)));
+}
+
+#[gpui_kit::test]
+async fn something_open_can_move_next_to_another(cx: &mut TestAppContext) {
+    let server = TestServer::password("hunter2");
+    let (mut h, web, db) = two_hosts(cx, &server).await;
+    h.connect(&db);
+    h.wait_screen("$");
+    h.type_line("before");
+    h.wait_screen("got: before");
+    h.connect(&web);
+    h.wait_screen("$");
+    assert!(h.exists(("tab", 1usize)));
+
+    let shown = |shown: &[&str]| shown.len() == 2 && shown[1].contains("got: before");
+    h.press(shortcut::SPLIT_RIGHT);
+    h.settle();
+    h.pick("Move db here");
+    h.wait_screens("the text it had", shown);
+    // Its old tab is gone, and it is the same connection as before.
+    assert_eq!(names(&mut h), ["web", "db"]);
+    assert!(!h.exists(("tab", 1usize)));
+    assert_eq!(server.open_connections(), 2);
+    h.type_line("after");
+    h.wait_screens("the answer", |shown| shown[1].contains("got: after"));
+
+    // Closing still works for each of them.
+    h.press(shortcut::CLOSE);
+    h.wait_screen("$");
+    assert_eq!(names(&mut h), ["web"]);
+    h.press(shortcut::CLOSE);
+    h.settle();
+    assert!(h.exists("new-host"));
+    server.wait_until_idle();
+}
+
+#[gpui_kit::test]
+async fn one_of_several_can_move_out_of_its_tab(cx: &mut TestAppContext) {
+    let server = TestServer::password("hunter2");
+    let (mut h, web, db) = two_hosts(cx, &server).await;
+    h.connect(&db);
+    h.wait_screen("$");
+    h.press(shortcut::SPLIT_RIGHT);
+    h.settle();
+    h.press("enter");
+    let two = |shown: &[&str]| shown.len() == 2 && shown.iter().all(|text| text.contains('$'));
+    h.wait_screens("two", two);
+    h.connect(&web);
+    h.wait_screen("$");
+    h.press(shortcut::SPLIT_DOWN);
+    h.settle();
+    // Both have the same name, so the first one will do.
+    h.ui(|window, cx| window.input("Move db here", cx));
+    h.settle();
+    h.press("enter");
+    h.settle();
+    h.wait_screens("two", two);
+    // The other one stays where it was.
+    h.click(("tab", 0usize));
+    h.settle();
+    h.wait_screen("$");
+    assert_eq!(names(&mut h), ["db"]);
+    assert_eq!(server.open_connections(), 3);
+}
+
+#[gpui_kit::test]
+async fn nobody_is_asked_about_the_only_host(cx: &mut TestAppContext) {
+    let server = TestServer::password("hunter2");
+    let (mut h, _) = common::connected(cx, &server).await;
+    h.press(shortcut::SPLIT_RIGHT);
     h.wait_screens("two terminals", |shown| {
         shown.len() == 2 && shown.iter().all(|text| text.contains('$'))
     });

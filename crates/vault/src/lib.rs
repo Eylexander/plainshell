@@ -2,6 +2,7 @@
 
 mod crypto;
 mod file;
+pub mod import;
 mod model;
 pub mod remember;
 mod search;

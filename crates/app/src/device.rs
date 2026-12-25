@@ -15,6 +15,8 @@ pub trait Device {
     fn forget(&self) -> Result<(), String>;
     /// The folder that files tabs start in.
     fn home(&self) -> PathBuf;
+    /// The name of the user's account.
+    fn username(&self) -> String;
 }
 
 pub struct ThisDevice {
@@ -36,6 +38,11 @@ impl Device for ThisDevice {
 
     fn home(&self) -> PathBuf {
         local::home()
+    }
+
+    fn username(&self) -> String {
+        let name = if cfg!(windows) { "USERNAME" } else { "USER" };
+        std::env::var(name).unwrap_or_else(|_| "user".into())
     }
 }
 

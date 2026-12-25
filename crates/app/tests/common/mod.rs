@@ -46,6 +46,9 @@ impl Device for MemoryStore {
     fn home(&self) -> PathBuf {
         self.1.clone()
     }
+    fn username(&self) -> String {
+        "me".into()
+    }
 }
 
 /// Stands in for the releases on GitHub and for the installer.

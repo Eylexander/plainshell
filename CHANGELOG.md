@@ -1,5 +1,11 @@
 # Changes
 
+## 0.3.0
+
+- On Linux, the window has the title bar of your desktop, with its own buttons. Settings can bring back the compact one.
+- Splitting a terminal asks which server to show next to it. Something that is open in another tab can move there and stays connected.
+- Servers can be imported from an SSH config, or from a CSV file with the columns that Termius uses.
+
 ## 0.2.0
 
 The first version that everyone can download.

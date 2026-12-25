@@ -8,7 +8,8 @@ use std::{
 };
 
 use gpui_kit::{
-    App, Bounds, Global, Pixels, Size, Window, WindowBounds, component::WindowExt, px, size,
+    App, Bounds, Global, Pixels, Size, Window, WindowBounds, WindowDecorations,
+    component::WindowExt, px, size,
 };
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Map, Value};
@@ -36,6 +37,8 @@ pub struct Settings {
     /// The width and height of the window when it is not maximized.
     pub window: (f32, f32),
     pub maximized: bool,
+    /// Whether the desktop draws a title bar above the window. Only Linux asks this.
+    pub system_bar: bool,
     /// Whether to look for newer versions by itself.
     pub updates: bool,
     /// When this version was last known to be the newest, in seconds since 1970.
@@ -49,6 +52,7 @@ impl Default for Settings {
             text_size: NORMAL_TEXT,
             window: NORMAL_WINDOW,
             maximized: false,
+            system_bar: true,
             updates: true,
             checked: 0,
         }
@@ -94,6 +98,15 @@ impl Settings {
         if let Err(error) = Self::change(cx, change) {
             let text = format!("Your settings could not be saved: {error}");
             window.push_notification(text, cx);
+        }
+    }
+
+    /// Who draws the title bar. A desktop that cannot do it leaves it to the app.
+    pub fn decorations(cx: &App) -> WindowDecorations {
+        if Self::get(cx).system_bar {
+            WindowDecorations::Server
+        } else {
+            WindowDecorations::Client
         }
     }
 
@@ -164,6 +177,7 @@ fn read(path: &Path) -> Settings {
         text_size: field(&saved, "text_size").unwrap_or(usual.text_size),
         window: field(&saved, "window").unwrap_or(usual.window),
         maximized: field(&saved, "maximized").unwrap_or(usual.maximized),
+        system_bar: field(&saved, "system_bar").unwrap_or(usual.system_bar),
         updates: field(&saved, "updates").unwrap_or(usual.updates),
         checked: field(&saved, "checked").unwrap_or(usual.checked),
     };
@@ -234,6 +248,7 @@ mod tests {
             text_size: 20,
             window: (900., 700.),
             maximized: true,
+            system_bar: false,
             updates: false,
             checked: 1_800_000_000,
         };

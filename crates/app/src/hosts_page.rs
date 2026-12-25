@@ -215,6 +215,10 @@ impl Workspace {
                 }
             }))
             .child(ui::search("search", "Search hosts", &self.search, cx));
+        let import =
+            ui::second_button("import", "Import").on_click(cx.listener(|this, _, window, cx| {
+                this.leave_for(Destination::Import, window, cx);
+            }));
         let new =
             ui::main_button("new-host", "New host").on_click(cx.listener(|this, _, window, cx| {
                 this.leave_for(Destination::NewHost, window, cx);
@@ -222,7 +226,10 @@ impl Workspace {
         div()
             .v_flex()
             .size_full()
-            .child(ui::toolbar(search, new))
+            .child(ui::toolbar(
+                search,
+                div().flex().gap_2().child(import).child(new),
+            ))
             .child(div().flex_1().min_h_0().child(self.host_list(window, cx)))
             .into_any_element()
     }
@@ -233,7 +240,7 @@ impl Workspace {
             return ui::nothing(
                 "hosts-empty",
                 "No hosts yet",
-                "Add a server to get started.",
+                "Add a server to get started, or import those you have elsewhere.",
                 cx,
             );
         }

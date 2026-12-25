@@ -36,6 +36,12 @@ pub fn inspect(private: &str, passphrase: Option<&str>) -> Result<KeyInfo, KeyEr
     })
 }
 
+/// Which key this is, without its passphrase. Only OpenSSH writes that next to the locked part.
+pub fn fingerprint(private: &str) -> Option<String> {
+    let key = PrivateKey::from_openssh(private.trim()).ok()?;
+    Some(key.fingerprint(HashAlg::Sha256).to_string())
+}
+
 pub(crate) fn read(private: &str, passphrase: Option<&str>) -> Result<PrivateKey, KeyError> {
     // Pasting often adds spaces around lines, which the parser would reject.
     let mut text = Zeroizing::new(String::with_capacity(private.len() + 1));
