@@ -5,11 +5,11 @@ There are releases for Windows and for systems based on Arch Linux. CI also buil
 ## With GitHub
 
 1. Set `version` in `Cargo.toml`, run `cargo check` so that `Cargo.lock` follows, and describe the changes in `CHANGELOG.md`.
-2. Commit, then push a tag with the same number: `git tag v0.2.0` and `git push origin v0.2.0`.
-3. [`release.yml`](../.github/workflows/release.yml) runs all tests, builds the files, signs the description of them, and makes a **draft** release.
-4. Install from the draft on a real computer, then publish it by hand. From then on, every copy of the app offers it as an update.
+2. Commit and push. Start [`packages.yml`](../.github/workflows/packages.yml) by hand, which builds the packages without a release, and try them on a real computer. Nobody is asked again after the next step.
+3. Push a tag with the same number: `git tag v0.2.0` and `git push origin v0.2.0`.
+4. [`release.yml`](../.github/workflows/release.yml) runs all tests, builds the files, signs the description of them, and **publishes** the release. If any of that fails, nothing is published. From then on, every copy of the app offers it as an update.
 
-To build the packages without a release, start [`packages.yml`](../.github/workflows/packages.yml) by hand. It also runs when something here changes.
+`packages.yml` also runs when something here changes.
 
 Anyone can check that a file was built on GitHub and not by someone else:
 
