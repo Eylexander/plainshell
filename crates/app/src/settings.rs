@@ -8,7 +8,7 @@ use std::{
 };
 
 use gpui_kit::{
-    App, Bounds, Global, Pixels, Size, Window, WindowBounds, WindowDecorations,
+    App, Bounds, Decorations, Global, Pixels, Size, Window, WindowBounds, WindowDecorations,
     component::WindowExt, px, size,
 };
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
@@ -122,10 +122,25 @@ impl Settings {
         }
     }
 
+    /// Makes room for the shadow that the app draws under Wayland, in a window that just opened.
+    /// Some desktops have done so by now. With the others, such as KDE, the window would be
+    /// smaller at each start, because [`Self::remember_window`] leaves out the shadow.
+    pub fn add_shadow(window: &mut Window, cx: &App) {
+        let Decorations::Client { tiling } = window.window_decorations() else {
+            return;
+        };
+        let opened = Self::window_bounds(cx).get_bounds().size;
+        let free = !tiling.is_tiled() && !window.is_maximized() && !window.is_fullscreen();
+        if cx.compositor_name() == "Wayland" && free && window.viewport_size() == opened {
+            let shadow = window.client_inset().unwrap_or_default() * 2.;
+            window.resize(size(opened.width + shadow, opened.height + shadow));
+        }
+    }
+
     /// Keeps the size of a window that is about to close.
     pub fn remember_window(window: &Window, cx: &mut App) {
-        // Wayland opens a window at this size without its shadow, the others with it. Keeping
-        // the wrong one would make the window a little larger or smaller at each start.
+        // Under Wayland this is the size without the shadow, see `add_shadow`. Elsewhere a window
+        // opens with its shadow inside this size.
         let bounds = if cx.compositor_name() == "Wayland" {
             window.inner_window_bounds()
         } else {

@@ -50,6 +50,8 @@ fn main() {
             ..TitleBar::window_options()
         };
         let window = gpui_kit::open_window(options, cx, move |window, cx| {
+            // By then the desktop has said who draws the title bar.
+            window.on_next_frame(|window, cx| Settings::add_shadow(window, cx));
             let device = Rc::new(ThisDevice {
                 vault: path.clone(),
             });

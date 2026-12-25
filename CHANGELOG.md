@@ -5,6 +5,7 @@
 - On Linux, the window has the title bar of your desktop, with its own buttons. Settings can bring back the compact one.
 - Splitting a terminal asks which server to show next to it. Something that is open in another tab can move there and stays connected.
 - Servers can be imported from an SSH config, or from a CSV file with the columns that Termius uses.
+- Under KDE with Wayland, the window no longer becomes a little smaller at each start.
 
 ## 0.2.0
 
