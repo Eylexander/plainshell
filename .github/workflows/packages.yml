@@ -58,9 +58,9 @@ jobs:
           persist-credentials: false
       - name: Get what the build needs
         run: |
-          pacman -Syu --noconfirm --needed clang cmake desktop-file-utils namcap rustup \
-            fontconfig freetype2 libxcb libxkbcommon libxkbcommon-x11 polkit vulkan-icd-loader \
-            vulkan-swrast wayland
+          pacman -Syu --noconfirm --needed clang cmake desktop-file-utils hicolor-icon-theme \
+            libxcb libxkbcommon libxkbcommon-x11 namcap polkit rustup ttf-dejavu \
+            vulkan-icd-loader vulkan-swrast wayland
           name=cargo-about-0.9.3-x86_64-unknown-linux-musl
           curl -sSfLo about.tar.gz "https://github.com/EmbarkStudios/cargo-about/releases/download/0.9.3/$name.tar.gz"
           echo "3ad1e94ea1e63d69d1961f4fb15ccbbe9575d906111f96d2cb4dce6df48f71b4  about.tar.gz" | sha256sum --check

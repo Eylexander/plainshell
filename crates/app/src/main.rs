@@ -4,7 +4,8 @@
 use std::{rc::Rc, sync::Arc};
 
 use gpui_kit::{
-    AppContext, TitlebarOptions, WindowOptions, application, component::TitleBar, point, px,
+    AppContext, TitlebarOptions, WindowDecorations, WindowOptions, application,
+    component::TitleBar, point, px,
 };
 use plainshell::{
     MIN_WINDOW_SIZE, NAME,
@@ -40,6 +41,8 @@ fn main() {
             window_min_size: Some(MIN_WINDOW_SIZE),
             // Linux finds the icon by this, in `packaging/arch/plainshell.desktop`.
             app_id: Some("plainshell".into()),
+            // The tabs are in the title bar, so Linux should not put another one above it.
+            window_decorations: Some(WindowDecorations::Client),
             titlebar: Some(TitlebarOptions {
                 title: Some(NAME.into()),
                 // In the middle of the bar, which is higher than usual.
