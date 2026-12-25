@@ -198,14 +198,7 @@ impl Harness {
         self.reveal(&id);
         self.ui(|window, cx| {
             window.click(id, cx);
-            window.press(
-                if cfg!(target_os = "macos") {
-                    "cmd-a"
-                } else {
-                    "ctrl-a"
-                },
-                cx,
-            );
+            window.press(shortcut::SELECT_ALL, cx);
             window.press("backspace", cx);
             window.input(text, cx);
         });
@@ -452,14 +445,7 @@ impl Harness {
     pub fn fill_in(&mut self, side: Side, id: impl Into<ElementId>, text: &str) {
         self.click_in(side, id);
         self.ui(|window, cx| {
-            window.press(
-                if cfg!(target_os = "macos") {
-                    "cmd-a"
-                } else {
-                    "ctrl-a"
-                },
-                cx,
-            );
+            window.press(shortcut::SELECT_ALL, cx);
             window.input(text, cx);
         });
     }
@@ -623,4 +609,8 @@ pub mod shortcut {
     pub const SMALLER: &str = if MAC { "cmd--" } else { "ctrl--" };
     pub const NORMAL: &str = if MAC { "cmd-0" } else { "ctrl-0" };
     pub const SPLIT_RIGHT: &str = if MAC { "cmd-d" } else { "ctrl-shift-e" };
+    // In fields, lists and other text, where the toolkit decides.
+    pub const SELECT_ALL: &str = if MAC { "cmd-a" } else { "ctrl-a" };
+    pub const COPY_TEXT: &str = if MAC { "cmd-c" } else { "ctrl-c" };
+    pub const TO_START: &str = if MAC { "cmd-up" } else { "ctrl-home" };
 }

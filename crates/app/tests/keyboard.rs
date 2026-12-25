@@ -95,7 +95,7 @@ async fn a_host_from_start_to_end_without_a_mouse(cx: &mut TestAppContext) {
         ("host-password", "hunter2"),
     ] {
         tab_to(&mut h, field);
-        h.press("ctrl-a");
+        h.press(common::shortcut::SELECT_ALL);
         h.ui(|window, cx| window.input(text, cx));
     }
     tab_to(&mut h, "host-save");

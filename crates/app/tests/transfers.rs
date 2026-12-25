@@ -136,7 +136,7 @@ async fn cancelling_leaves_nothing_and_goes_on(cx: &mut TestAppContext) {
     server.disk().hold_after(500_000);
     let (mut h, _) = opened(cx, &server).await;
     h.click_row(Remote, "a.bin", 1);
-    h.press("ctrl-a");
+    h.press(shortcut::SELECT_ALL);
     h.click_in(Remote, "send");
     wait_running(&mut h, &server);
     click_transfer(&mut h, 1, "cancel-copy");
@@ -192,7 +192,7 @@ async fn both_sides_show_what_arrived_in_quick_succession(cx: &mut TestAppContex
     let (mut h, _) = opened(cx, &server).await;
     mine(&mut h, &[("c.txt", b"c")]);
     h.click_row(Remote, "a.bin", 1);
-    h.press("ctrl-a");
+    h.press(shortcut::SELECT_ALL);
     h.click_in(Remote, "send");
     wait_running(&mut h, &server);
     h.click_row(Local, "c.txt", 2);
@@ -250,7 +250,7 @@ async fn something_that_appears_later_is_not_replaced_unasked(cx: &mut TestAppCo
     server.disk().hold_after(500_000);
     let (mut h, _) = opened(cx, &server).await;
     h.click_row(Remote, "a.bin", 1);
-    h.press("ctrl-a");
+    h.press(shortcut::SELECT_ALL);
     h.click_in(Remote, "send");
     wait_running(&mut h, &server);
     fs::write(h.home().join("b.txt"), "mine").unwrap();
@@ -311,7 +311,7 @@ async fn a_lost_connection_can_be_picked_up_again(cx: &mut TestAppContext) {
     server.disk().hold_after(500_000);
     let (mut h, _) = opened(cx, &server).await;
     h.click_row(Remote, "a.bin", 1);
-    h.press("ctrl-a");
+    h.press(shortcut::SELECT_ALL);
     h.click_in(Remote, "send");
     wait_running(&mut h, &server);
     server.cut();

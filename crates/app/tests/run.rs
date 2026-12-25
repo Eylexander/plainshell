@@ -359,10 +359,10 @@ async fn without_hosts_there_is_nothing_to_choose(cx: &mut TestAppContext) {
     assert!(h.exists("new-snippet"));
 }
 
-/// What Ctrl+C takes from the output.
+/// What copying takes from the output.
 fn selected(h: &mut Harness) -> String {
     h.set_clipboard("nothing");
-    h.press("ctrl-c");
+    h.press(common::shortcut::COPY_TEXT);
     h.clipboard().unwrap()
 }
 
@@ -382,14 +382,14 @@ async fn a_selection_stays_while_more_arrives(cx: &mut TestAppContext) {
     let mut h = running(cx, "count", &[&web]).await;
     wait_lines(&mut h, 30);
     h.click("run-output");
-    h.press("ctrl-a");
+    h.press(common::shortcut::SELECT_ALL);
     let first = selected(&mut h);
     assert!(first.starts_with("line 1\nline 2\n"), "{first}");
     let lines = first.lines().count();
     wait_lines(&mut h, lines + 20);
     assert_eq!(selected(&mut h), first);
     // One made upwards goes on upwards.
-    h.press("ctrl-home");
+    h.press(common::shortcut::TO_START);
     for key in ["down", "down", "down", "shift-up"] {
         h.press(key);
     }
