@@ -149,6 +149,12 @@ impl Asker {
     }
 }
 
+/// Lets other work go first after a while. To be called for each piece of output: russh hands them
+/// out without a pause for as long as there are more, and [`supervise`] could not stop that.
+pub(crate) async fn make_way() {
+    tokio::task::consume_budget().await;
+}
+
 /// Runs a connection until it ends by itself, or until the returned sender is dropped.
 pub(crate) fn supervise<F>(
     events: Sender<Event>,

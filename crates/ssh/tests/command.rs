@@ -202,3 +202,32 @@ fn endless_output_can_be_stopped_when_it_is_read_quickly() {
     server.wait_until_idle();
     println!("idle after {:?}", started.elapsed());
 }
+
+/// Work on other connections decides which thread receives the data, and so whether the next piece
+/// is already there each time one was written.
+#[test]
+fn endless_output_can_be_stopped_next_to_others() {
+    let server = TestServer::password(client::PASSWORD);
+    let start = |output: Box<dyn Output>| {
+        let (command, events) = run_command(target(server.port), "forever".into(), Any(output));
+        assert_eq!(next(&events), None);
+        command
+    };
+    let others = [(); 2].map(|()| start(Box::new(Fast(Arc::default()))));
+    for _ in 0..4 {
+        let read = Arc::new(AtomicUsize::new(0));
+        let command = start(Box::new(Slow(read.clone())));
+        wait_until("output", || read.load(SeqCst) > 100_000);
+        wait(command.stop());
+    }
+    drop(others);
+    server.wait_until_idle();
+}
+
+struct Any(Box<dyn Output>);
+
+impl Output for Any {
+    fn write(&mut self, bytes: &[u8]) {
+        self.0.write(bytes);
+    }
+}

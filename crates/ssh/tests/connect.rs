@@ -2,7 +2,10 @@ mod support;
 
 use std::{
     net::TcpListener,
-    sync::{Arc, Mutex},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicUsize, Ordering::SeqCst},
+    },
     time::{Duration, Instant},
 };
 
@@ -453,5 +456,36 @@ fn dropping_the_shell_ends_everything() {
     let question = client.next();
     assert!(matches!(question, Event::Ask { .. }));
     drop(client.shell);
+    server.wait_until_idle();
+}
+
+/// Counts what arrives, and takes a while for each piece, as a terminal with a lot to draw would.
+struct Slow(Arc<AtomicUsize>, Duration);
+
+impl Output for Slow {
+    fn write(&mut self, bytes: &[u8]) {
+        std::thread::sleep(self.1);
+        self.0.fetch_add(bytes.len(), SeqCst);
+    }
+}
+
+#[test]
+fn dropping_a_shell_that_prints_next_to_others() {
+    let server = TestServer::password("hunter2");
+    let start = |pause| {
+        let read = Arc::new(AtomicUsize::new(0));
+        let slow = Slow(read.clone(), pause);
+        let target = target(server.port, password("hunter2"), known(&server));
+        let (shell, events) = open_shell(target, 80, 24, |_| slow);
+        shell.send(b"forever\r".to_vec());
+        wait_until("output", || read.load(SeqCst) > 100_000);
+        (shell, events)
+    };
+    let others = [(); 2].map(|()| start(Duration::ZERO));
+    for _ in 0..4 {
+        drop(start(Duration::from_millis(20)));
+        wait_until("the end", || server.open_connections() == others.len());
+    }
+    drop(others);
     server.wait_until_idle();
 }

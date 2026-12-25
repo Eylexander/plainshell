@@ -11,7 +11,7 @@ use tokio::{sync::watch, time::timeout};
 
 use crate::{
     Error, Event, Output, Target,
-    connect::{Asker, Link, RUNTIME, printable, supervise},
+    connect::{Asker, Link, RUNTIME, make_way, printable, supervise},
 };
 
 /// Large enough for fast output. How much is kept is up to the [`Output`].
@@ -136,6 +136,7 @@ async fn run(
             match message {
                 Some(ChannelMsg::Data { data } | ChannelMsg::ExtendedData { data, .. }) => {
                     output.write(&data);
+                    make_way().await;
                 }
                 Some(ChannelMsg::Success) => {
                     let _ = asker.events.send(Event::Connected).await;

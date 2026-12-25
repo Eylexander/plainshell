@@ -6,7 +6,7 @@ use tokio::{sync::watch, time::sleep_until};
 
 use crate::{
     Error, Event, Output, Target,
-    connect::{Asker, Link, supervise},
+    connect::{Asker, Link, make_way, supervise},
 };
 
 /// Decides how much output is still on its way when the user presses Ctrl+C.
@@ -117,6 +117,7 @@ async fn run(
             match message {
                 Some(ChannelMsg::Data { data } | ChannelMsg::ExtendedData { data, .. }) => {
                     output.write(&data);
+                    make_way().await;
                 }
                 // The first two answers are about the terminal and the shell.
                 Some(ChannelMsg::Success) => {
