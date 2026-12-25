@@ -4,7 +4,7 @@ A simple, polished SSH client for Windows: a terminal, a file browser and saved 
 
 ![A terminal next to the list of servers](docs/images/terminal-light.png)
 
-> **Not released yet.** Version 0.1.0 is almost ready. Until the first release, you can [build it from source](#build-from-source).
+> **Not released yet.** Version 0.1.0 is almost ready, and will appear on the [releases page](https://github.com/Eylexander/plainshell/releases). Until then, you can [build it from source](#build-from-source).
 
 ## What it does
 

@@ -11,6 +11,9 @@ AppId={{C1863E39-2849-4054-A6DE-7314A6085A9A}
 AppName={#Name}
 AppVersion={#Version}
 AppVerName={#Name} {#Version}
+AppPublisherURL=https://github.com/Eylexander/plainshell
+AppSupportURL=https://github.com/Eylexander/plainshell/issues
+AppUpdatesURL=https://github.com/Eylexander/plainshell/releases
 VersionInfoVersion={#Version}
 ; For one user, so nobody needs an administrator.
 PrivilegesRequired=lowest

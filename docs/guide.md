@@ -17,7 +17,7 @@ Plainshell connects you to servers over SSH. It gives you a terminal, a file bro
 
 You need Windows 10 or later on a 64-bit computer.
 
-1. Download the file ending in `setup.exe` from the project's releases page.
+1. Download the file ending in `setup.exe` from the [releases page](https://github.com/Eylexander/plainshell/releases).
 2. Open it. Windows may say **Windows protected your PC**, because the installer is not signed. If you downloaded it from the releases page, choose **More info**, then **Run anyway**.
 3. Follow the installer. It installs the app only for you and needs no administrator.
 
