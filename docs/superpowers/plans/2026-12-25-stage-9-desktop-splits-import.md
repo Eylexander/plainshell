@@ -42,7 +42,7 @@
 
 ### Task 4: Title bar
 **Files:** `main.rs`, `settings.rs`, `settings_page.rs`, `session.rs`, `ui.rs`; `crates/app/tests/settings.rs`
-- [ ] Implement; look at it in a container under Wayland and X11, with a desktop that draws title bars and one that does not
+- [x] Implement; look at it in a container under Wayland and X11, with a desktop that draws title bars and one that does not
 
 ### Task 5: Release
 - [ ] Guide, README, CHANGELOG; version 0.3.0; all checks; commit, tag, check the draft

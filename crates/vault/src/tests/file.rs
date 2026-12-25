@@ -197,6 +197,17 @@ fn second_open_reports_in_use() {
 }
 
 #[test]
+fn closing_frees_the_file_even_if_a_copy_of_the_lock_is_left() {
+    let f = Fixture::new();
+    let vault = f.create();
+    // What a program that is being started holds for a moment.
+    let copy = vault._lock.0.try_clone().unwrap();
+    drop(vault);
+    f.open(PASSWORD).unwrap();
+    drop(copy);
+}
+
+#[test]
 fn create_never_overwrites() {
     let f = Fixture::new();
     drop(f.create());

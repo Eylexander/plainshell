@@ -42,7 +42,18 @@ pub struct Vault {
     key: DataKey,
     contents: Contents,
     /// Held so that no other copy of the app can write the same vault.
-    _lock: File,
+    pub(crate) _lock: Lock,
+}
+
+#[derive(Debug)]
+pub(crate) struct Lock(pub(crate) File);
+
+impl Drop for Lock {
+    /// Closing the file would do, except that on Unix a program that is just being started has a
+    /// copy of it, and with that the lock, for a few milliseconds.
+    fn drop(&mut self) {
+        let _ = self.0.unlock();
+    }
 }
 
 impl Vault {
@@ -212,7 +223,7 @@ fn sibling(path: &Path, suffix: &str) -> PathBuf {
     name.into()
 }
 
-fn lock(path: &Path) -> Result<File, VaultError> {
+fn lock(path: &Path) -> Result<Lock, VaultError> {
     let mut options = OpenOptions::new();
     let file = options
         .write(true)
@@ -220,7 +231,7 @@ fn lock(path: &Path) -> Result<File, VaultError> {
         .truncate(false)
         .open(sibling(path, ".lock"))?;
     match file.try_lock() {
-        Ok(()) => Ok(file),
+        Ok(()) => Ok(Lock(file)),
         Err(TryLockError::WouldBlock) => Err(VaultError::InUse),
         Err(TryLockError::Error(error)) => Err(error.into()),
     }
