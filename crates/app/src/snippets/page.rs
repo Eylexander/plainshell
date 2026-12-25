@@ -1,11 +1,11 @@
 //! The list of snippets.
 
 use gpui_kit::{
-    AnyElement, Context, Entity, IntoElement, Role, ScrollHandle, SharedString, TestSupportExt,
+    AnyElement, Context, Entity, IntoElement, ScrollHandle, SharedString, TestSupportExt,
     component::{
-        ActiveTheme, Icon, IconName, Sizable, StyledExt,
+        ActiveTheme, StyledExt,
         button::{Button, ButtonVariants},
-        input::{Input, InputState},
+        input::InputState,
     },
     div,
     prelude::*,
@@ -30,44 +30,35 @@ impl Workspace {
         let nothing = match (snippets.is_empty(), found.is_empty()) {
             (true, _) => Some((
                 "No snippets yet",
-                "No snippets yet. Save a command to use it again on any host.",
+                "Save a command to use it again on any host.",
             )),
-            (_, true) => Some(("No matching snippets", "No matching snippets")),
+            (_, true) => Some(("No matching snippets", "Names and commands are searched.")),
             _ => None,
         };
         let list = match nothing {
-            Some((label, text)) => div()
-                .id("snippets-empty")
-                .role(Role::Status)
-                .test_support()
-                .aria_label(label)
-                .child(ui::hint(text, cx))
-                .into_any_element(),
-            None => ui::rows(found.into_iter().map(|s| self.snippet_row(s, cx)), cx),
+            Some((label, text)) => ui::nothing("snippets-empty", label, text, cx),
+            None => ui::wide_page(
+                scroll,
+                ui::rows(found.into_iter().map(|s| self.snippet_row(s, cx)), cx),
+            ),
         };
-        let page = div()
+        let search = div()
+            .flex_1()
+            .min_w_0()
+            .when(!snippets.is_empty(), |place| {
+                place.child(ui::search("snippet-search", "Search snippets", search, cx))
+            });
+        let new = ui::main_button("new-snippet", "New snippet").on_click(cx.listener(
+            |this, _, window, cx| {
+                this.leave_for(Destination::NewSnippet, window, cx);
+            },
+        ));
+        div()
             .v_flex()
-            .gap_4()
-            .child(div().text_xl().font_semibold().child("Snippets"))
-            .when(!snippets.is_empty(), |page| {
-                page.child(
-                    Input::new(search)
-                        .id("snippet-search")
-                        .aria_label("Search snippets")
-                        .cleanable(true)
-                        .prefix(Icon::new(IconName::Search).small()),
-                )
-            })
-            .child(list);
-        let actions = div().flex().child(
-            Button::new("new-snippet")
-                .primary()
-                .label("New snippet")
-                .on_click(cx.listener(|this, _, window, cx| {
-                    this.leave_for(Destination::NewSnippet, window, cx);
-                })),
-        );
-        ui::page(scroll, page, actions, cx)
+            .size_full()
+            .child(ui::toolbar(search, new))
+            .child(div().flex_1().min_h_0().child(list))
+            .into_any_element()
     }
 
     fn snippet_row(&self, snippet: &Snippet, cx: &Context<Self>) -> AnyElement {

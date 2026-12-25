@@ -2,7 +2,7 @@
 
 A simple, polished SSH client for Windows: a terminal, a file browser and saved commands for all your servers. Free, open source, and no account needed.
 
-![A terminal next to the list of servers](docs/images/terminal-light.png)
+![Servers as cards, in groups](docs/images/hosts-dark.png)
 
 > **Not released yet.** Version 0.1.0 is almost ready, and will appear on the [releases page](https://github.com/Eylexander/plainshell/releases). Until then, you can [build it from source](#build-from-source).
 

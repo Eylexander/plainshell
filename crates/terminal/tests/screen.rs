@@ -120,7 +120,7 @@ fn notices() {
         *notices,
         [
             Notice::Reply(b"\x1b[1;1R".to_vec()),
-            Notice::Reply(b"\x1b]11;rgb:1616/1818/1d1d\x07".to_vec()),
+            Notice::Reply(b"\x1b]11;rgb:1010/1313/1919\x07".to_vec()),
             Notice::Title(Some("hello".into())),
             Notice::Bell,
             Notice::Copy("hi".into()),

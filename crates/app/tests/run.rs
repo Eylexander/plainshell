@@ -1,7 +1,7 @@
 mod common;
 
 use common::{
-    Harness, known, row,
+    Harness, known,
     server::{Rules, TestServer},
     shortcut, snippet,
 };
@@ -28,7 +28,7 @@ async fn choosing(cx: &TestAppContext, command: &str, hosts: &[&(Host, KnownServ
         ..Default::default()
     };
     let mut h = Harness::unlocked(cx, contents).await;
-    h.click("snippets");
+    h.page("snippets");
     h.click(format!("snippet-run-{id}"));
     h.settle();
     // Without a terminal there is no other way to use it, so nothing asks how.
@@ -217,8 +217,10 @@ async fn stopping_one_and_all(cx: &mut TestAppContext) {
     let hosts: Vec<_> = hosts.iter().collect();
     let mut h = running(cx, "wait", &hosts).await;
     wait_hosts(&mut h, &["a, Running", "b, Running", "c, Running"]);
-    let dots = h.ui(|window, _| window.find_all("connected").len());
-    assert_eq!(dots, 3, "the sidebar shows it too");
+    h.click("home");
+    let marks = h.ui(|window, _| window.find_all("connected").len());
+    assert_eq!(marks, 3, "the hosts show it too");
+    h.click(("tab", 0usize));
     show(&mut h, 1);
     h.click("run-stop");
     wait_hosts(&mut h, &["a, Running", "b, Stopped", "c, Running"]);
@@ -280,15 +282,16 @@ async fn closing_asks_while_something_runs(cx: &mut TestAppContext) {
     h.click("cancel");
     h.settle();
     wait_hosts(&mut h, &["db, Running", "web, Running"]);
-    h.click("lock");
+    h.page("lock");
     h.settle();
     h.click("cancel");
     h.settle();
-    h.click("close-busy");
+    h.click(("tab", 0usize));
+    h.click("close-tab");
     h.settle();
     h.click("ok");
     h.settle();
-    assert!(h.exists("home"));
+    assert!(h.exists("new-host"));
     server.wait_until_idle();
     let signals = server.log().iter().filter(|l| *l == "signal TERM").count();
     assert_eq!(signals, 2);
@@ -309,7 +312,7 @@ async fn a_finished_tab_closes_without_a_question(cx: &mut TestAppContext) {
     let mut h = running(cx, "check", &[&web]).await;
     wait_hosts(&mut h, &["web, Done"]);
     // Other tabs work next to it.
-    h.double_click(row(&web.0));
+    h.connect(&web.0);
     h.wait_screen("$");
     h.press("ctrl-tab");
     h.settle();

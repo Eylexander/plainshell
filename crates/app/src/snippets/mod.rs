@@ -14,7 +14,7 @@ use crate::workspace::{Destination, Page, Workspace};
 
 impl Workspace {
     pub(crate) fn open_snippets(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let search = cx.new(|cx| InputState::new(window, cx).placeholder("Search"));
+        let search = cx.new(|cx| InputState::new(window, cx).placeholder("Search snippets"));
         let _changed = cx.observe(&search, |_, _, cx| cx.notify());
         if !self.vault.contents().snippets.is_empty() {
             search.update(cx, |search, cx| search.focus(window, cx));

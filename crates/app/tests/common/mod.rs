@@ -10,9 +10,9 @@ use std::{
 };
 
 use gpui_kit::{
-    AnyWindowHandle, App, AppContext, Bounds, ClipboardItem, ElementId, Entity, MouseButton,
-    Pixels, Point, ScrollDelta, TestAppContext, VisualTestContext, Window, WindowBounds,
-    WindowOptions, point, px,
+    AnyWindowHandle, App, AppContext, Bounds, ClipboardItem, ElementId, Entity, Modifiers,
+    MouseButton, Pixels, Point, ScrollDelta, TestAppContext, VisualTestContext, Window,
+    WindowBounds, WindowOptions, point, px, size,
     test::{ClickOptions, TestAppContextExt, TestWindowExt},
 };
 use plainshell::{MIN_WINDOW_SIZE, device::Device, session::Session};
@@ -255,6 +255,49 @@ impl Harness {
         self.ui(|window, cx| window.double_click(id, cx));
     }
 
+    pub fn resize(&mut self, width: f32, height: f32) {
+        VisualTestContext::from_window(self.window, &self.cx)
+            .simulate_resize(size(px(width), px(height)));
+        self.settle();
+    }
+
+    /// Clicks something with the middle mouse button.
+    pub fn middle_click(&mut self, id: impl Into<ElementId>) {
+        let at = self.ui(|window, _| window.find(id).bounds().center());
+        let mut window = VisualTestContext::from_window(self.window, &self.cx);
+        window.simulate_mouse_down(at, MouseButton::Middle, Modifiers::none());
+        window.simulate_mouse_up(at, MouseButton::Middle, Modifiers::none());
+        self.settle();
+    }
+
+    /// Clicks something in the menu, or on the page with the hosts, after leaving an open tab.
+    pub fn page(&mut self, id: &'static str) {
+        if !self.exists(id) {
+            self.click("home");
+            self.settle();
+        }
+        self.click(id);
+    }
+
+    /// Clicks a host once.
+    pub fn select(&mut self, host: &Host) {
+        self.show_hosts(host);
+        self.click(row(host));
+    }
+
+    /// Opens a terminal in a new tab.
+    pub fn connect(&mut self, host: &Host) {
+        self.show_hosts(host);
+        self.double_click(row(host));
+    }
+
+    fn show_hosts(&mut self, host: &Host) {
+        if !self.exists(row(host)) {
+            self.click("home");
+            self.settle();
+        }
+    }
+
     /// Chooses an entry of the menu that is open.
     pub fn choose(&mut self, entry: &str) {
         self.settle();
@@ -363,7 +406,7 @@ impl Harness {
 
     /// Opens a host's files and waits for both sides.
     pub fn open_files(&mut self, host: &Host) {
-        self.click(row(host));
+        self.select(host);
         self.click(format!("files-{}", host.id));
         self.wait_path(Side::Remote, server::sftp::HOME);
         let home = self.home().display().to_string();
@@ -499,7 +542,7 @@ impl Harness {
 
     /// What is on disk, read after locking.
     pub async fn saved(&mut self) -> Contents {
-        self.click("lock");
+        self.page("lock");
         self.settle();
         if self.exists("ok") {
             self.click("ok");
@@ -574,12 +617,12 @@ pub async fn connected(cx: &TestAppContext, server: &TestServer) -> (Harness, Ho
         ..Default::default()
     };
     let mut h = Harness::unlocked(cx, contents).await;
-    h.double_click(row(&host));
+    h.connect(&host);
     h.wait_screen("$");
     (h, host)
 }
 
-/// The ID of a host in the sidebar.
+/// The ID of a host on its page.
 pub fn row(host: &Host) -> String {
     format!("host-{}", host.id)
 }
@@ -609,6 +652,7 @@ pub mod shortcut {
     pub const SMALLER: &str = if MAC { "cmd--" } else { "ctrl--" };
     pub const NORMAL: &str = if MAC { "cmd-0" } else { "ctrl-0" };
     pub const SPLIT_RIGHT: &str = if MAC { "cmd-d" } else { "ctrl-shift-e" };
+    pub const SPLIT_DOWN: &str = if MAC { "cmd-shift-d" } else { "ctrl-shift-o" };
     // In fields, lists and other text, where the toolkit decides.
     pub const SELECT_ALL: &str = if MAC { "cmd-a" } else { "ctrl-a" };
     pub const COPY_TEXT: &str = if MAC { "cmd-c" } else { "ctrl-c" };

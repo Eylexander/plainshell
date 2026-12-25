@@ -22,7 +22,7 @@ fn saved(h: &Harness) -> serde_json::Value {
 
 async fn open(cx: &TestAppContext) -> Harness {
     let mut h = Harness::unlocked(cx, Contents::default()).await;
-    h.click("settings");
+    h.page("settings");
     h
 }
 
@@ -42,7 +42,7 @@ async fn the_theme_changes_at_once(cx: &mut TestAppContext) {
     assert!(!dark(&mut h));
     // It holds for the lock screen too.
     h.click("theme-dark");
-    h.click("lock");
+    h.page("lock");
     h.settle();
     assert!(h.exists("gate"));
     assert!(dark(&mut h));
@@ -82,7 +82,7 @@ async fn text_size_reaches_terminals(cx: &mut TestAppContext) {
     h.pick("Larger text");
     assert_eq!(settings(&mut h).text_size, 15);
 
-    h.click("settings");
+    h.page("settings");
     assert_eq!(h.label("text-size").as_deref(), Some("Text size 15"));
     h.click("text-smaller");
     assert_eq!(h.label("text-size").as_deref(), Some("Text size 14"));
@@ -126,7 +126,7 @@ async fn a_new_master_password(cx: &mut TestAppContext) {
 
     // This device still opens it without asking.
     let key = h.store.0.lock().unwrap().clone().unwrap();
-    h.click("lock");
+    h.page("lock");
     h.settle();
     drop(Vault::open_with_key(&h.path, &key).unwrap());
     let with = |password: &str| Vault::open(&h.path, &Secret::new(password.into()));

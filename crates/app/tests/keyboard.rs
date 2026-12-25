@@ -5,7 +5,7 @@ mod common;
 use std::collections::{BTreeMap, BTreeSet};
 
 use common::{
-    Harness, host, known, private_key, row,
+    Harness, host, known, private_key,
     server::{Rules, TestServer},
     snippet,
 };
@@ -70,6 +70,32 @@ async fn arrows_move_through_the_hosts(cx: &mut TestAppContext) {
     assert_eq!(at(&mut h, &hosts).as_deref(), Some("host 12"));
     h.press("down");
     assert_eq!(at(&mut h, &hosts).as_deref(), Some("host 20"));
+}
+
+#[gpui_kit::test]
+async fn arrows_follow_the_cards(cx: &mut TestAppContext) {
+    let mut hosts = hosts(&["a", "b", "c", "d", "e"]);
+    for host in &mut hosts[..3] {
+        host.group = Some("Work".into());
+    }
+    let mut h = Harness::unlocked(cx, with_hosts(&hosts)).await;
+    // Two next to each other: a and b, then c, then d and e in the next group.
+    h.resize(900., 600.);
+    h.click("search");
+    for (key, name) in [
+        ("down", "a"),
+        ("right", "b"),
+        ("down", "c"),
+        ("down", "d"),
+        ("right", "e"),
+        ("up", "c"),
+        ("left", "b"),
+        ("end", "e"),
+        ("home", "a"),
+    ] {
+        h.press(key);
+        assert_eq!(at(&mut h, &hosts).as_deref(), Some(name), "after {key}");
+    }
 }
 
 #[gpui_kit::test]
@@ -172,8 +198,9 @@ fn tab_to(h: &mut Harness, id: &'static str) {
 
 /// Checks the page that is open: every control has a name, and Tab reaches it.
 fn check(h: &mut Harness, page: &str) {
-    const CONTROLS: [Role; 7] = [
+    const CONTROLS: [Role; 8] = [
         Role::Button,
+        Role::Tab,
         Role::CheckBox,
         Role::RadioButton,
         Role::Switch,
@@ -181,10 +208,9 @@ fn check(h: &mut Harness, page: &str) {
         Role::MultilineTextInput,
         Role::PasswordInput,
     ];
-    // The buttons of the window belong to the system. Those in the bar of tabs belong to the toolkit, which leaves
-    // them to the mouse: shortcuts and the command palette do the same.
+    // The buttons of the window belong to the system.
     let skipped = |path: &str| {
-        let names = ["minimize", "maximize", "restore", "close", "tab-bar"];
+        let names = ["minimize", "maximize", "restore", "close"];
         let mut names = names.iter().map(|name| format!("Name({name:?})"));
         names.any(|name| path.contains(&name))
     };
@@ -242,13 +268,13 @@ async fn every_control_has_a_name_and_can_be_reached(cx: &mut TestAppContext) {
     };
     let mut h = Harness::unlocked(cx, contents).await;
     check(&mut h, "start");
-    h.click("new-host");
+    h.page("new-host");
     check(&mut h, "new host");
     tab_to(&mut h, "auth-password");
     h.press("right");
     assert_eq!(focused(&mut h).as_deref(), Some("Private key"));
     assert!(!h.exists("host-password"), "it asks for a key now");
-    h.click("keys");
+    h.page("keys");
     // The form has changes, so leaving it asks first.
     h.click("ok");
     h.ui(|window, cx| window.click("key-private", cx));
@@ -256,20 +282,20 @@ async fn every_control_has_a_name_and_can_be_reached(cx: &mut TestAppContext) {
     h.click("key-import");
     h.wait_until("the key", |window| window.try_find("keys-empty").is_none());
     check(&mut h, "keys");
-    h.click("snippets");
+    h.page("snippets");
     check(&mut h, "snippets");
     h.click(format!("snippet-edit-{task_id}"));
     check(&mut h, "snippet");
-    h.click("snippets");
+    h.page("snippets");
     h.click(format!("snippet-run-{task_id}"));
     h.settle();
     check(&mut h, "choose hosts");
-    h.click("settings");
+    h.page("settings");
     check(&mut h, "settings");
     tab_to(&mut h, "theme-system");
     h.press("right");
     assert_eq!(focused(&mut h).as_deref(), Some("Light"));
-    h.click("lock");
+    h.page("lock");
     h.settle();
     check(&mut h, "locked");
 }
@@ -300,7 +326,7 @@ async fn so_can_everything_in_a_tab(cx: &mut TestAppContext) {
     tab_to_label(&mut h, "Sort by size");
     h.press("enter");
     assert_eq!(focused(&mut h).as_deref(), Some("Size, descending"));
-    h.click("snippets");
+    h.page("snippets");
     h.click(format!("snippet-run-{task_id}"));
     h.click("run-all");
     h.click("run-start");
@@ -319,7 +345,7 @@ async fn so_can_everything_in_a_tab(cx: &mut TestAppContext) {
     tab_to_label(&mut h, "off, Could not connect");
     h.press("down");
     assert_eq!(focused(&mut h).as_deref(), Some("web, Done"));
-    h.double_click(row(&off));
+    h.connect(&off);
     h.wait_until("the failure", |window| window.try_find("card").is_some());
     h.settle();
     check(&mut h, "failed connection");

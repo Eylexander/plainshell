@@ -76,7 +76,7 @@ async fn remembers_only_when_asked(cx: &mut TestAppContext) {
     assert!(h.store.0.lock().unwrap().is_some());
 
     // Locking asks for the password even on a remembered device.
-    h.click("lock");
+    h.page("lock");
     h.wait_for("gate-submit").await;
     h.settle();
     assert!(h.exists("gate-submit"));

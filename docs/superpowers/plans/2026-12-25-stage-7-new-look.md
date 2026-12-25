@@ -34,7 +34,7 @@
 - **Hosts page:** search and *New host* on top, then a section per group with cards in as many columns as fit. A click chooses, a double-click connects. *Connect*, *Files* and *Edit* appear on the card that is pointed at or chosen. Left, Right, Up and Down follow what is seen.
 - **Tiles:** two letters on a colour. A group keeps its colour for as long as its name and the other groups stay the same. Hosts without a group take theirs from their own name.
 - **After a form:** back to the tab it was opened from, otherwise to the hosts.
-- **Colours:** the blue and amber of the icon. Dark: bar `#0c0e13`, menu `#11141a`, page `#161a21`, card `#1f242d`, raised `#2a313d`. Light: `#e4e8ef`, `#edf0f5`, `#f7f8fa`, `#ffffff`, `#dde3ec`. Amber `#ffb454`, and `#c26a00` on light, where the brighter one is too faint.
+- **Colours:** the blue and amber of the icon. Dark: bar `#0c0e13`, menu `#11141a`, page `#161a21`, card `#1f242d`, raised `#2a313d`. Light: `#e4e8ef`, `#edf0f5`, `#f7f8fa`, `#ffffff`, `#ebf0f8`, with the tab in view in white. Amber `#ffb454`, and `#c26a00` on light, where the brighter one is too faint.
 - **Panes** have round corners and stand on the colour of the bar. In a split, the one in use has a blue edge.
 
 ---
@@ -43,10 +43,10 @@
 
 **Files:** `crates/app/src/theme.rs`, `crates/terminal/src/palette.rs`
 
-**Produces:** `theme::Look { bar, card, raised, live, tiles }`, `theme::look(cx: &App) -> Look`
+**Produces:** `theme::Look { bar, card, raised, shown, live, tiles }`, `theme::look(cx: &App) -> Look`
 
-- [ ] Extend `everything_is_readable` to the new surfaces, the cursor and the tiles; it fails
-- [ ] Implement; both contrast tests pass
+- [x] Extend `everything_is_readable` to the new surfaces, the cursor and the tiles; it fails
+- [x] Implement; both contrast tests pass
 
 ### Task 2: Tabs in the title bar
 
@@ -54,8 +54,8 @@
 
 **Produces:** `Tab { dock, sessions, last }`, `Page::{Hosts, Tab, ..}`, `Destination::{Hosts, Tabs, ShowTab(EntityId), ..}`, `ui::title_bar()`, `connection::Mark`, `View::{name, icon, mark}`
 
-- [ ] Tests: clicking tabs, closing one in front and one behind, closing a split pane by pane, the last tab, the middle button, many tabs, going home and back, a form with changes
-- [ ] Implement; tests pass
+- [x] Tests: clicking tabs, closing one in front and one behind, closing a split pane by pane, the last tab, the middle button, many tabs, going home and back, a form with changes
+- [x] Implement; tests pass
 
 ### Task 3: The hosts page and the menu
 
@@ -63,14 +63,14 @@
 
 **Produces:** `hosts_page::{initials(&Host) -> String, colors(&[Option<&str>], n) -> Vec<usize>, columns(width: f32) -> usize}`
 
-- [ ] Unit tests for the letters, the colours and the columns; window tests for the arrows across groups and rows, and for the smallest window
-- [ ] Implement; tests pass
+- [x] Unit tests for the letters, the colours and the columns; window tests for the arrows across groups and rows, and for the smallest window
+- [x] Implement; tests pass
 
 ### Task 4: The other screens
 
-- [ ] Files, results, snippets, keys, forms, settings and the lock screen use the same cards, corners and headings
-- [ ] Look at each in both looks and at the smallest size
+- [x] Files, results, snippets, keys, forms, settings and the lock screen use the same cards, corners and headings
+- [x] Look at each in both looks and at the smallest size
 
 ### Task 5: Wrap up
 
-- [ ] Guide, README and pictures; all checks; a real connection by hand; commit
+- [x] Guide, README and pictures; all checks; a real connection by hand; commit

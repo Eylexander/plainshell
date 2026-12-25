@@ -1,7 +1,7 @@
 mod common;
 
 use common::{
-    Harness, connected, known, row,
+    Harness, connected, known,
     server::{Rules, TestServer, new_key},
     shortcut,
 };
@@ -21,7 +21,7 @@ async fn the_first_connection_asks_and_later_ones_do_not(cx: &mut TestAppContext
     let server = TestServer::password("hunter2");
     let (host, saved) = known(&server, "web", "hunter2");
     let mut h = Harness::unlocked(cx, contents(&host, None)).await;
-    h.double_click(row(&host));
+    h.connect(&host);
     h.wait_shown("server-accept");
     assert_eq!(h.label("server-fingerprint"), Some(server.fingerprint()));
     assert!(server.log().is_empty(), "nothing is sent before accepting");
@@ -33,7 +33,7 @@ async fn the_first_connection_asks_and_later_ones_do_not(cx: &mut TestAppContext
 
     h.press(shortcut::CLOSE);
     server.wait_until_idle();
-    h.double_click(row(&host));
+    h.connect(&host);
     h.wait_screen("welcome");
     assert_eq!(h.saved().await.known_servers, [saved]);
 }
@@ -47,7 +47,7 @@ async fn a_changed_server_is_blocked(cx: &mut TestAppContext) {
         ..saved.clone()
     };
     let mut h = Harness::unlocked(cx, contents(&host, Some(old.clone()))).await;
-    h.double_click(row(&host));
+    h.connect(&host);
     h.wait_shown("server-changed");
     assert_eq!(h.label("saved-fingerprint"), Some(old.fingerprint));
     assert_eq!(h.label("offered-fingerprint"), Some(server.fingerprint()));
@@ -76,7 +76,7 @@ async fn a_missing_password_is_asked_for(cx: &mut TestAppContext) {
     let (mut host, saved) = known(&server, "web", "");
     host.auth = Auth::Password(None);
     let mut h = Harness::unlocked(cx, contents(&host, Some(saved))).await;
-    h.double_click(row(&host));
+    h.connect(&host);
     h.wait_shown("ask-0");
     // The field is ready to type in, and hides what is typed.
     h.ui(|window, cx| window.input("wrong", cx));
@@ -187,7 +187,7 @@ async fn a_failed_connection_says_why(cx: &mut TestAppContext) {
     let port = server.port;
     drop(server);
     let mut h = Harness::unlocked(cx, contents(&host, Some(saved))).await;
-    h.double_click(row(&host));
+    h.connect(&host);
     h.wait_shown("reconnect");
     let reason = h.label("session-ended").unwrap();
     assert!(
@@ -201,7 +201,7 @@ async fn a_failed_connection_says_why(cx: &mut TestAppContext) {
     assert!(h.exists("reconnect"), "back where it was");
     h.click("session-close");
     h.settle();
-    assert!(h.exists("home"));
+    assert!(h.exists("new-host"));
 }
 
 #[gpui_kit::test]
@@ -218,20 +218,20 @@ async fn cancelling_a_question_ends_the_connection(cx: &mut TestAppContext) {
     };
 
     let mut h = Harness::unlocked(cx, contents(&host, None)).await;
-    h.double_click(row(&host));
+    h.connect(&host);
     h.wait_shown("server-accept");
     h.click("session-close");
     h.settle();
     server.wait_until_idle();
-    assert!(h.exists("home"));
+    assert!(h.exists("new-host"));
 
-    h.double_click(row(&host));
+    h.connect(&host);
     h.wait_shown("server-accept");
     h.click("server-accept");
     h.wait_shown("ask-0");
     h.click("session-close");
     h.settle();
     server.wait_until_idle();
-    assert!(h.exists("home"));
+    assert!(h.exists("new-host"));
     assert_eq!(h.saved().await.known_servers, [saved]);
 }

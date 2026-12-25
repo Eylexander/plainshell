@@ -1,18 +1,13 @@
-//! The main window: a sidebar next to the open tabs, or the page that covers them.
+//! The main window: tabs at the top, and below them what is open or a menu with its page.
 
-use std::{pin::Pin, rc::Rc, sync::Arc, time::Duration};
+use std::{pin::Pin, rc::Rc, time::Duration};
 
 use gpui_kit::{
-    AnyElement, App, Context, Entity, EntityId, FocusHandle, Focusable, FutureExt, IntoElement,
-    Render, Role, ScrollHandle, SharedString, Subscription, TestSupportExt, Window,
-    base::{self, Placement},
+    App, Context, Entity, FocusHandle, FutureExt, IntoElement, Render, ScrollHandle, SharedString,
+    Subscription, Window,
     component::{
         ActiveTheme, StyledExt, WindowExt,
         button::ButtonVariant,
-        dock::{
-            DockArea, DockPlacement, DockSkin, InsertTarget, PaneRef, PanelId, PanelStyle,
-            panel_handle,
-        },
         input::{InputEvent, InputState},
     },
     div,
@@ -23,19 +18,19 @@ use plainshell_vault::{Auth, Contents, Host, HostId, KeyId, Secret, SnippetId, V
 
 use crate::{
     NAME,
-    actions::{LargerText, NormalText, Palette, SmallerText, Snippets, WORKSPACE},
-    connection::SessionEvent,
+    actions::{
+        LargerText, NextTab, NormalText, Palette, PreviousTab, SmallerText, Snippets, WORKSPACE,
+    },
     device::Device,
-    files::FilesView,
     host_form::{HostForm, HostFormEvent},
     keys_page::{KeysEvent, KeysPage},
+    menu::MENU,
     palette::Show,
-    run::{RunEvent, RunPage, RunView},
+    run::RunPage,
     settings::{NORMAL_TEXT, Settings},
     settings_page::{SettingsEvent, SettingsPage, step_text},
     snippets::SnippetForm,
-    terminal::TerminalView,
-    ui,
+    tabs::{Kind, Tab, View},
 };
 
 /// How long closing the window may take.
@@ -46,112 +41,34 @@ type Lock = dyn Fn(&mut Window, &mut App);
 pub struct Workspace {
     pub(crate) vault: Vault,
     lock: Rc<Lock>,
-    device: Rc<dyn Device>,
+    pub(crate) device: Rc<dyn Device>,
     pub(crate) search: Entity<InputState>,
-    /// The host in the sidebar that was clicked last, and the one under the pointer. Both show
-    /// their buttons.
+    /// The host that was clicked last, and the one under the pointer. Both show their buttons.
     pub(crate) selected: Option<HostId>,
     pub(crate) hovered: Option<HostId>,
     /// The chosen host in the list has the keyboard through this.
     pub(crate) host_focus: FocusHandle,
     pub(crate) host_scroll: ScrollHandle,
     pub(crate) page: Page,
-    dock: Entity<DockArea>,
-    _skin: Rc<DockSkin>,
-    sessions: Vec<Session>,
-    /// The tab used last. New ones open next to it.
-    current: Option<EntityId>,
+    pub(crate) tabs: Vec<Tab>,
+    /// The place of the tab used last. New ones open after it.
+    pub(crate) tab: usize,
+    /// How far the tabs have been scrolled.
+    pub(crate) strip: ScrollHandle,
+    /// The first tab, and the items of the menu.
+    pub(crate) home: FocusHandle,
+    pub(crate) menu: [FocusHandle; MENU],
     /// Has the keyboard when nothing else does, so that shortcuts always work.
     idle: FocusHandle,
     _search_changed: Subscription,
     _focus_lost: Subscription,
 }
 
-struct Session {
-    /// Tabs with several hosts have none of their own.
-    host: Option<HostId>,
-    view: View,
-    _events: Subscription,
-}
-
-/// What a tab shows.
-#[derive(Clone)]
-pub(crate) enum View {
-    Terminal(Entity<TerminalView>),
-    Files(Entity<FilesView>),
-    Run(Entity<RunView>),
-}
-
-#[derive(Clone, Copy)]
-enum Kind {
-    Terminal,
-    Files,
-}
-
-impl View {
-    fn id(&self) -> EntityId {
-        match self {
-            Self::Terminal(view) => view.entity_id(),
-            Self::Files(view) => view.entity_id(),
-            Self::Run(view) => view.entity_id(),
-        }
-    }
-
-    /// How many connections closing it would end.
-    fn open(&self, cx: &App) -> usize {
-        match self {
-            Self::Terminal(view) => view.read(cx).is_open(cx).into(),
-            Self::Files(view) => view.read(cx).is_open(cx).into(),
-            Self::Run(view) => view.read(cx).open(cx),
-        }
-    }
-
-    /// How many files are being copied or waiting for that.
-    fn unfinished(&self, cx: &App) -> usize {
-        match self {
-            Self::Files(view) => view.read(cx).unfinished(cx),
-            _ => 0,
-        }
-    }
-
-    /// How many commands are running, or about to.
-    fn commands(&self, cx: &App) -> usize {
-        match self {
-            Self::Run(view) => view.read(cx).open(cx),
-            _ => 0,
-        }
-    }
-
-    fn connect(&self, host: HostId, target: Target, window: &mut Window, cx: &mut App) {
-        match self {
-            Self::Terminal(view) => view.update(cx, |view, cx| view.connect(target, window, cx)),
-            Self::Files(view) => view.update(cx, |view, cx| view.connect(target, window, cx)),
-            Self::Run(view) => view.update(cx, |view, cx| view.again(host, target, window, cx)),
-        }
-    }
-
-    fn focus(&self, window: &mut Window, cx: &mut App) {
-        match self {
-            Self::Terminal(view) => view.focus_handle(cx).focus(window, cx),
-            Self::Files(view) => view.update(cx, |view, cx| view.focus(window, cx)),
-            Self::Run(view) => view.update(cx, |view, cx| view.focus(window, cx)),
-        }
-    }
-
-    fn panel(&self) -> Arc<dyn base::dock::PanelView> {
-        match self {
-            Self::Terminal(view) => panel_handle(view.clone()),
-            Self::Files(view) => panel_handle(view.clone()),
-            Self::Run(view) => panel_handle(view.clone()),
-        }
-    }
-}
-
 pub(crate) enum Page {
-    /// The open tabs, or a hint when there are none.
-    Home,
+    Hosts,
+    /// One of the open tabs.
+    Tab,
     Host {
-        id: Option<HostId>,
         form: Entity<HostForm>,
         _events: Subscription,
     },
@@ -177,7 +94,11 @@ pub(crate) enum Page {
 
 #[derive(Clone, Copy)]
 pub(crate) enum Destination {
-    Home,
+    Hosts,
+    /// The tab used last.
+    Tabs,
+    /// The tab at this place.
+    ShowTab(usize),
     NewHost,
     Host(HostId),
     Connect(HostId),
@@ -218,7 +139,7 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let search = cx.new(|cx| InputState::new(window, cx).placeholder("Search"));
+        let search = cx.new(|cx| InputState::new(window, cx).placeholder("Search hosts"));
         let _search_changed =
             cx.subscribe_in(&search, window, |this, _, event, window, cx| match event {
                 InputEvent::Change => cx.notify(),
@@ -229,12 +150,6 @@ impl Workspace {
                 }
                 _ => {}
             });
-        let (dock, skin) = DockSkin::dock_area("terminals", None, window, cx);
-        skin.set_panel_style(PanelStyle::TabBar, cx);
-        skin.set_close_button_visible(true, cx);
-        skin.set_toggle_button_visible(false, cx);
-        dock.update(cx, |dock, cx| dock.set_center_emptiable(true, window, cx));
-
         let idle = cx.focus_handle();
         idle.focus(window, cx);
         let _focus_lost = cx.on_focus_lost(window, Self::focus_lost);
@@ -248,11 +163,12 @@ impl Workspace {
             hovered: None,
             host_focus: cx.focus_handle().tab_stop(true),
             host_scroll: ScrollHandle::new(),
-            page: Page::Home,
-            dock,
-            _skin: skin,
-            sessions: vec![],
-            current: None,
+            page: Page::Hosts,
+            tabs: vec![],
+            tab: 0,
+            strip: ScrollHandle::new(),
+            home: cx.focus_handle().tab_stop(true),
+            menu: std::array::from_fn(|_| cx.focus_handle().tab_stop(true)),
             idle,
             _search_changed,
             _focus_lost,
@@ -291,18 +207,19 @@ impl Workspace {
 
     pub(crate) fn go(&mut self, to: Destination, window: &mut Window, cx: &mut Context<Self>) {
         match to {
-            Destination::Home => {
-                self.page = Page::Home;
-                self.focus_current(window, cx);
+            Destination::Hosts => {
+                self.page = Page::Hosts;
+                self.idle.focus(window, cx);
             }
+            Destination::Tabs if !self.has_tabs() => self.go(Destination::Hosts, window, cx),
+            Destination::Tabs => self.show_tab(self.tab, window, cx),
+            Destination::ShowTab(at) => self.show_tab(at, window, cx),
             Destination::NewHost => self.open_form(None, window, cx),
             Destination::Host(id) => self.open_form(Some(id), window, cx),
             Destination::Connect(id) => {
-                self.page = Page::Home;
                 self.open_session(id, Kind::Terminal, None, window, cx);
             }
             Destination::Files(id) => {
-                self.page = Page::Home;
                 self.open_session(id, Kind::Files, None, window, cx);
             }
             Destination::Keys => self.open_keys(window, cx),
@@ -310,8 +227,7 @@ impl Workspace {
             Destination::NewSnippet => self.open_snippet_form(None, window, cx),
             Destination::Snippet(id) => self.open_snippet_form(Some(id), window, cx),
             Destination::Insert(id) | Destination::Run(id) => {
-                self.page = Page::Home;
-                self.focus_current(window, cx);
+                self.show_tab(self.tab, window, cx);
                 let snippets = &self.vault.contents().snippets;
                 let snippet = snippets.iter().find(|s| s.id == id);
                 if let (Some(snippet), Some(terminal)) = (snippet, self.current_terminal()) {
@@ -324,8 +240,7 @@ impl Workspace {
             }
             Destination::ChooseHosts(id) => self.choose_hosts(id, window, cx),
             Destination::Tab(command) => {
-                self.page = Page::Home;
-                self.focus_current(window, cx);
+                self.show_tab(self.tab, window, cx);
                 self.on_tab(command, window, cx);
             }
             Destination::Text(by) => resize_text(by, window, cx),
@@ -353,27 +268,19 @@ impl Workspace {
 
     /// What closing everything would interrupt, in words.
     fn losses(&self, open: usize, cx: &App) -> String {
-        let copying: usize = self.sessions.iter().map(|s| s.view.unfinished(cx)).sum();
+        let copying: usize = self.sessions().map(|s| s.view.unfinished(cx)).sum();
         let mut text = ends(open);
         if copying > 0 {
             text += " Files that are still being copied will not arrive.";
         }
-        if self.sessions.iter().any(|s| s.view.commands(cx) > 0) {
+        if self.sessions().any(|s| s.view.commands(cx) > 0) {
             text += " Commands that are still running are stopped.";
         }
         text
     }
 
     fn open_connections(&self, cx: &Context<Self>) -> usize {
-        self.sessions.iter().map(|s| s.view.open(cx)).sum()
-    }
-
-    pub(crate) fn is_connected(&self, host: HostId, cx: &Context<Self>) -> bool {
-        self.sessions.iter().any(|s| match &s.view {
-            View::Terminal(view) => s.host == Some(host) && view.read(cx).is_live(cx),
-            View::Files(view) => s.host == Some(host) && view.read(cx).is_live(cx),
-            View::Run(view) => view.read(cx).is_live_on(host, cx),
-        })
+        self.sessions().map(|s| s.view.open(cx)).sum()
     }
 
     /// Whether the window can close now. If not, the user has been asked.
@@ -392,233 +299,11 @@ impl Workspace {
         open == 0
     }
 
-    /// Connects to a host, in a new tab or beside another one.
-    fn open_session(
-        &mut self,
-        id: HostId,
-        kind: Kind,
-        beside: Option<(EntityId, Placement)>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let contents = self.vault.contents();
-        let Some(host) = contents.hosts.iter().find(|h| h.id == id) else {
-            return;
-        };
-        let (name, target) = (host.name.clone(), target(contents, host));
-        let (view, _events) = match kind {
-            Kind::Terminal => {
-                let view = cx.new(|cx| TerminalView::new(name, target, window, cx));
-                let events = cx.subscribe_in(&view, window, |this, view, event, window, cx| {
-                    this.on_session(view.entity_id(), None, event, window, cx);
-                });
-                (View::Terminal(view), events)
-            }
-            Kind::Files => {
-                let home = self.device.home();
-                let view = cx.new(|cx| FilesView::new(name, target, home, window, cx));
-                let events = cx.subscribe_in(&view, window, |this, view, event, window, cx| {
-                    this.on_session(view.entity_id(), None, event, window, cx);
-                });
-                (View::Files(view), events)
-            }
-        };
-        let session = Session {
-            host: Some(id),
-            view,
-            _events,
-        };
-        self.add(session, beside, window, cx);
-    }
-
-    pub(crate) fn open_run(
-        &mut self,
-        view: Entity<RunView>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let _events = cx.subscribe_in(&view, window, |this, view, event, window, cx| {
-            let RunEvent { host, event } = event;
-            this.on_session(view.entity_id(), *host, event, window, cx);
-        });
-        let session = Session {
-            host: None,
-            view: View::Run(view),
-            _events,
-        };
-        self.add(session, None, window, cx);
-    }
-
-    /// Shows a new tab next to the one used last, or beside another one.
-    fn add(
-        &mut self,
-        session: Session,
-        beside: Option<(EntityId, Placement)>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let view = &session.view;
-        let panel = PanelId::from(view.id());
-        let current = self.current.map(PanelId::from);
-        self.dock.update(cx, |dock, cx| {
-            let tree = dock.layout(DockPlacement::Center);
-            let node = |panel| tree.and_then(|tree| tree.find_panel_node(panel));
-            let to = match beside {
-                Some((other, placement)) => node(other.into()).map(|node| InsertTarget::Split {
-                    node,
-                    placement,
-                    size: None,
-                }),
-                None => current.and_then(node).map(|node| InsertTarget::Tabs {
-                    node,
-                    ix: None,
-                    activate: true,
-                }),
-            };
-            // Panels always arrive in the first group, which changes the tab it shows.
-            let shown = shown_panels(dock);
-            dock.add_panel_view(view.panel(), DockPlacement::Center, None, window, cx);
-            let Some(to) = to else {
-                return;
-            };
-            dock.move_panel(panel, to, window, cx);
-            let tree = dock.layout(DockPlacement::Center);
-            let home = tree.and_then(|tree| tree.find_panel_node(panel));
-            for other in shown {
-                let tree = dock.layout(DockPlacement::Center);
-                if tree.and_then(|tree| tree.find_panel_node(other)) != home {
-                    dock.select_panel(other, window, cx);
-                }
-            }
-        });
-        self.current = Some(view.id());
-        self.sessions.push(session);
-        self.focus_current(window, cx);
-        cx.notify();
-    }
-
-    /// `host` is the one in question, for a tab with several.
-    fn on_session(
-        &mut self,
-        id: EntityId,
-        host: Option<HostId>,
-        event: &SessionEvent,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let session = self.sessions.iter().find(|s| s.view.id() == id);
-        let Some((own, view)) = session.map(|s| (s.host, s.view.clone())) else {
-            return;
-        };
-        let host = host.or(own);
-        match event {
-            SessionEvent::Trust(server) => {
-                let server = server.clone();
-                if let Err(error) = self.vault.update(|c| c.trust(server)) {
-                    window.push_notification(error.to_string(), cx);
-                }
-            }
-            SessionEvent::Reconnect => {
-                let contents = self.vault.contents();
-                match contents.hosts.iter().find(|h| Some(h.id) == host) {
-                    Some(host) => {
-                        let target = target(contents, host);
-                        view.connect(host.id, target, window, cx);
-                    }
-                    None => window.push_notification("This host is no longer saved.", cx),
-                }
-            }
-            SessionEvent::Edit
-            | SessionEvent::OpenFiles
-            | SessionEvent::OpenTerminal
-            | SessionEvent::Split(_) => {
-                let Some(host) = host else {
-                    return;
-                };
-                let (kind, beside) = match event {
-                    SessionEvent::OpenFiles => (Kind::Files, None),
-                    SessionEvent::OpenTerminal => (Kind::Terminal, None),
-                    SessionEvent::Split(placement) => (Kind::Terminal, Some((id, *placement))),
-                    _ => return self.leave_for(Destination::Host(host), window, cx),
-                };
-                self.open_session(host, kind, beside, window, cx);
-            }
-            SessionEvent::Step(by) => self.step(id, *by, window, cx),
-            SessionEvent::Focused => self.current = Some(id),
-            SessionEvent::Close if view.unfinished(cx) > 0 => self.confirm(
-                "Stop copying?",
-                "Not everything has been copied yet. Files that are complete stay.",
-                "Close",
-                move |this, window, cx| this.close(&view, window, cx),
-                window,
-                cx,
-            ),
-            SessionEvent::Close if view.commands(cx) > 0 => self.confirm(
-                "Stop the command?",
-                match view.commands(cx) {
-                    1 => "It is still running on 1 host.".into(),
-                    n => format!("It is still running on {n} hosts."),
-                },
-                "Stop and close",
-                move |this, window, cx| this.close(&view, window, cx),
-                window,
-                cx,
-            ),
-            SessionEvent::Close => self.close(&view, window, cx),
-            SessionEvent::Closed => {
-                self.sessions.retain(|s| s.view.id() != id);
-                if self.current == Some(id) {
-                    self.current = None;
-                    // The tabs are still being changed.
-                    cx.defer_in(window, |this, _, cx| {
-                        let shown = shown_panels(this.dock.read(cx));
-                        let mut ids = this.sessions.iter().map(|s| s.view.id());
-                        if this.current.is_none() {
-                            this.current = ids.find(|id| shown.contains(&PanelId::from(*id)));
-                        }
-                    });
-                }
-                cx.notify();
-            }
-            SessionEvent::Changed => cx.notify(),
-        }
-    }
-
-    fn on_tab(&mut self, command: TabCommand, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(id) = self.current else {
-            return;
-        };
-        let event = match command {
-            TabCommand::Find => {
-                if let Some(terminal) = self.current_terminal().cloned() {
-                    terminal.update(cx, |terminal, cx| terminal.open_find(window, cx));
-                }
-                return;
-            }
-            TabCommand::SplitRight => SessionEvent::Split(Placement::Right),
-            TabCommand::SplitDown => SessionEvent::Split(Placement::Bottom),
-            TabCommand::OpenFiles => SessionEvent::OpenFiles,
-            TabCommand::OpenTerminal => SessionEvent::OpenTerminal,
-            TabCommand::Next => SessionEvent::Step(1),
-            TabCommand::Previous => SessionEvent::Step(-1),
-            TabCommand::Close => SessionEvent::Close,
-        };
-        self.on_session(id, None, &event, window, cx);
-    }
-
-    fn close(&mut self, view: &View, window: &mut Window, cx: &mut Context<Self>) {
-        self.dock.update(cx, |dock, cx| match view.clone() {
-            View::Terminal(view) => dock.remove_panel(view, window, cx),
-            View::Files(view) => dock.remove_panel(view, window, cx),
-            View::Run(view) => dock.remove_panel(view, window, cx),
-        });
-    }
-
     /// Closes the window, after giving copies and commands a moment to end properly.
     fn close_window(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         Settings::remember_window(window, cx);
         let mut stopping: Vec<Pin<Box<dyn Future<Output = ()>>>> = vec![];
-        for session in &self.sessions {
+        for session in self.sessions() {
             match &session.view {
                 View::Files(view) if session.view.unfinished(cx) > 0 => {
                     stopping.push(Box::pin(view.update(cx, |view, cx| view.stop(cx))));
@@ -646,86 +331,50 @@ impl Workspace {
         .detach();
     }
 
-    /// Gives the keyboard back to the tab used last.
-    fn focus_current(&self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(view) = self.current_view() {
-            view.focus(window, cx);
-        }
-    }
-
     /// What had the keyboard is gone, so something else needs it.
     fn focus_lost(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if window.has_active_dialog(cx) {
             return;
         }
         match self.current_view() {
-            Some(view) if matches!(self.page, Page::Home) => view.focus(window, cx),
+            Some(view) if matches!(self.page, Page::Tab) => view.focus(window, cx),
             _ => self.idle.focus(window, cx),
         }
     }
 
-    pub(crate) fn current_view(&self) -> Option<&View> {
-        let mut views = self.sessions.iter().map(|s| &s.view);
-        views.find(|v| Some(v.id()) == self.current)
-    }
-
-    /// The saved hosts, in the order of the sidebar.
+    /// The saved hosts, in the order of their page.
     pub(crate) fn hosts(&self) -> impl Iterator<Item = &Host> {
         let groups = by_group(self.vault.contents().hosts.iter().collect());
         groups.into_iter().flat_map(|(_, hosts)| hosts)
     }
 
-    pub(crate) fn has_tabs(&self) -> bool {
-        !self.sessions.is_empty()
-    }
-
-    pub(crate) fn current_terminal(&self) -> Option<&Entity<TerminalView>> {
-        match self.current_view()? {
-            View::Terminal(view) => Some(view),
-            _ => None,
-        }
-    }
-
-    /// Shows another tab of the same group.
-    fn step(&mut self, from: EntityId, by: isize, window: &mut Window, cx: &mut Context<Self>) {
-        let from = PanelId::from(from);
-        let dock = self.dock.read(cx);
-        let next = dock.layout(DockPlacement::Center).and_then(|tree| {
-            let group = tree.find_node(tree.find_panel_node(from)?)?;
-            let PaneRef::Tabs { panels, .. } = group.kind() else {
-                return None;
-            };
-            let at = panels.iter().position(|p| *p == from)? as isize;
-            Some(panels[(at + by).rem_euclid(panels.len() as isize) as usize])
-        });
-        let Some(next) = next else {
-            return;
-        };
-        self.dock
-            .update(cx, |dock, cx| dock.select_panel(next, window, cx));
-        let mut views = self.sessions.iter().map(|s| s.view.id());
-        self.current = views.find(|id| PanelId::from(*id) == next);
-        self.focus_current(window, cx);
-    }
-
     fn open_form(&mut self, id: Option<HostId>, window: &mut Window, cx: &mut Context<Self>) {
+        let back = match self.page {
+            Page::Tab => Destination::Tabs,
+            _ => Destination::Hosts,
+        };
         let contents = self.vault.contents();
         let host = id.and_then(|id| contents.hosts.iter().find(|h| h.id == id));
         let form = cx.new(|cx| HostForm::new(host, &contents.keys, window, cx));
-        let _events = cx.subscribe_in(&form, window, |this, form, event, window, cx| match event {
-            HostFormEvent::Save(host) => {
-                let host = host.clone();
-                match this.vault.update(|c| c.upsert_host(host)) {
-                    Ok(()) => this.go(Destination::Home, window, cx),
-                    Err(error) => {
-                        form.update(cx, |form, cx| form.show_error(error.to_string(), cx));
+        let _events =
+            cx.subscribe_in(
+                &form,
+                window,
+                move |this, form, event, window, cx| match event {
+                    HostFormEvent::Save(host) => {
+                        let host = host.clone();
+                        match this.vault.update(|c| c.upsert_host(host)) {
+                            Ok(()) => this.go(back, window, cx),
+                            Err(error) => {
+                                form.update(cx, |form, cx| form.show_error(error.to_string(), cx));
+                            }
+                        }
                     }
-                }
-            }
-            HostFormEvent::Cancel => this.leave_for(Destination::Home, window, cx),
-            HostFormEvent::Delete(id) => this.ask_to_delete_host(*id, window, cx),
-        });
-        self.page = Page::Host { id, form, _events };
+                    HostFormEvent::Cancel => this.leave_for(back, window, cx),
+                    HostFormEvent::Delete(id) => this.ask_to_delete_host(*id, window, cx),
+                },
+            );
+        self.page = Page::Host { form, _events };
     }
 
     fn ask_to_delete_host(&mut self, id: HostId, window: &mut Window, cx: &mut Context<Self>) {
@@ -738,7 +387,7 @@ impl Workspace {
             "This removes the saved host. Nothing changes on the server.",
             "Delete",
             move |this, window, cx| match this.vault.update(|c| c.remove_host(id)) {
-                Ok(()) => this.go(Destination::Home, window, cx),
+                Ok(()) => this.go(Destination::Hosts, window, cx),
                 Err(error) => {
                     if let Page::Host { form, .. } = &this.page {
                         form.update(cx, |form, cx| form.show_error(error.to_string(), cx));
@@ -874,58 +523,30 @@ impl Workspace {
                 })
         });
     }
-
-    fn home(&self, cx: &Context<Self>) -> AnyElement {
-        let empty = self.vault.contents().hosts.is_empty();
-        let (id, title, text) = if empty {
-            (
-                "hosts-empty",
-                "No hosts yet",
-                "Add a server to get started.",
-            )
-        } else {
-            (
-                "home",
-                "Choose a host",
-                if cfg!(target_os = "macos") {
-                    "Double-click one in the list. \u{2318}\u{21e7}P finds hosts and everything else."
-                } else {
-                    "Double-click one in the list. Ctrl+Shift+P finds hosts and everything else."
-                },
-            )
-        };
-        div()
-            .size_full()
-            .flex()
-            .items_center()
-            .justify_center()
-            .child(
-                div()
-                    .id(id)
-                    .role(Role::Status)
-                    .test_support()
-                    .aria_label(title)
-                    .v_flex()
-                    .items_center()
-                    .gap_1()
-                    .child(div().text_lg().font_semibold().child(title))
-                    .child(ui::hint(text, cx)),
-            )
-            .into_any_element()
-    }
 }
 
 impl Render for Workspace {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let page = match &self.page {
-            Page::Home if self.sessions.is_empty() => self.home(cx),
-            Page::Home => self.dock.clone().into_any_element(),
-            Page::Host { form, .. } => form.clone().into_any_element(),
-            Page::Keys { page, .. } => page.clone().into_any_element(),
-            Page::Snippets { search, scroll, .. } => self.snippets_page(search, scroll, cx),
-            Page::Snippet { form, .. } => form.clone().into_any_element(),
-            Page::Run(page) => self.run_page(page, cx),
-            Page::Settings { page, .. } => page.clone().into_any_element(),
+            Page::Tab => None,
+            Page::Hosts => Some(self.hosts_page(window, cx)),
+            Page::Host { form, .. } => Some(form.clone().into_any_element()),
+            Page::Keys { page, .. } => Some(page.clone().into_any_element()),
+            Page::Snippets { search, scroll, .. } => Some(self.snippets_page(search, scroll, cx)),
+            Page::Snippet { form, .. } => Some(form.clone().into_any_element()),
+            Page::Run(page) => Some(self.run_page(page, cx)),
+            Page::Settings { page, .. } => Some(page.clone().into_any_element()),
+        };
+        let below = match page {
+            None => self.panes(cx),
+            Some(page) => div()
+                .flex()
+                .flex_1()
+                .min_h_0()
+                .w_full()
+                .child(self.menu(cx))
+                .child(div().flex_1().min_w_0().h_full().child(page))
+                .into_any_element(),
         };
         div()
             .key_context(WORKSPACE)
@@ -938,14 +559,21 @@ impl Render for Workspace {
             .on_action(|_: &LargerText, window, cx| resize_text(1, window, cx))
             .on_action(|_: &SmallerText, window, cx| resize_text(-1, window, cx))
             .on_action(|_: &NormalText, window, cx| resize_text(0, window, cx))
+            // Tabs handle these themselves, so this is for the pages.
+            .on_action(cx.listener(|this, _: &NextTab, window, cx| {
+                this.leave_for(Destination::Tabs, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &PreviousTab, window, cx| {
+                this.leave_for(Destination::Tabs, window, cx);
+            }))
             .size_full()
-            .flex()
+            .v_flex()
             // Takes no space. Around everything it would take the keyboard with every click.
             .child(div().track_focus(&self.idle))
             .bg(cx.theme().background)
             .text_color(cx.theme().foreground)
-            .child(self.sidebar(cx))
-            .child(div().flex_1().min_w_0().h_full().child(page))
+            .child(self.strip(cx))
+            .child(below)
     }
 }
 
@@ -962,19 +590,6 @@ fn ends(connections: usize) -> String {
         1 => "This ends the open connection.".into(),
         n => format!("This ends {n} open connections."),
     }
-}
-
-/// The tab that each group shows.
-fn shown_panels(dock: &DockArea) -> Vec<PanelId> {
-    let mut shown = vec![];
-    if let Some(tree) = dock.layout(DockPlacement::Center) {
-        tree.root().walk(&mut |node| {
-            if let PaneRef::Tabs { panels, active_ix } = node.kind() {
-                shown.extend(panels.get(active_ix));
-            }
-        });
-    }
-    shown
 }
 
 /// Everything needed to connect to a host, as it is saved now.

@@ -38,11 +38,13 @@ With **Remember on this device** switched on, the app opens without asking. The 
 1. Choose **New host**.
 2. Enter the server's **Address**, such as `web-1.example.com`, and your **Username** on it. The port is 22 unless someone told you otherwise.
 3. Under **Sign in with**, choose **Password** and enter it. Leave it empty if you would rather type it each time.
-4. Choose **Save**, then double-click the server in the list.
+4. Choose **Save**, then double-click the server's card.
 
-A **Name**, a **Group** and **Tags** are optional. They help when the list grows, because the search box looks through all of them.
+A **Name**, a **Group** and **Tags** are optional. They help when there are many servers, because the search box looks through all of them, and servers in the same group stand together in the same colour.
 
-![The host list with a terminal open](images/terminal-light.png)
+![Servers as cards, in groups](images/hosts-dark.png)
+
+Point at a card to see its buttons: **Connect**, **Files** and **Edit**. An amber cursor on a card means that you are connected to that server.
 
 ### The first connection
 
@@ -60,7 +62,7 @@ That happens when a server was reinstalled. It also happens when someone is tryi
 
 ## Sign in with a key
 
-1. Choose **Keys** at the bottom of the sidebar.
+1. Choose **Keys** in the menu on the left.
 2. Paste your **private key**, or choose **Choose file**. Keys are often in the `.ssh` folder of your user folder, in files such as `id_ed25519`. The file ending in `.pub` is not the private key.
 3. Give it a name, and enter its passphrase if it has one. Choose **Import**.
 4. Edit the server, set **Sign in with** to **Private key**, and choose the key.
@@ -69,7 +71,13 @@ If a server asks for a one-time code, choose **Server prompts**. The app then sh
 
 ## The terminal
 
-Every connection opens in a tab. The menu at the right end of the tabs can split the terminal, so that you see several at once.
+Every connection opens in a tab at the top of the window. **Home**, the first tab, goes back to your servers without closing anything, and the plus button looks for the next one to open.
+
+![Two terminals side by side](images/terminal-dark.png)
+
+The cursor on a tab tells how its connection is doing: solid amber when connected, an outline while connecting, and red when it failed or was lost.
+
+The menu at the right end of the tabs can split the terminal, so that you see several at once.
 
 - **Copy:** select text with the mouse, then press Ctrl+Shift+C. Ctrl+C goes to the program on the server and usually stops it.
 - **Paste:** press Ctrl+Shift+V. If that could run several commands at once, the app shows the text and asks first.
@@ -80,9 +88,9 @@ If the connection drops, the text stays on screen. Press Enter to connect again.
 
 ## Copy files
 
-Choose the folder button next to a server in the list. Your computer is on the left and the server is on the right.
+Point at a server's card and choose the folder button. Your computer is on the left and the server is on the right.
 
-![Files on this computer next to files on the server](images/files-dark.png)
+![Files on this computer next to files on the server](images/files-light.png)
 
 - Double-click a folder to open it, or type a path and press Enter.
 - Select files or whole folders, then choose **Upload** or **Download**. They go to the folder that is open on the other side.
@@ -95,7 +103,7 @@ Files keep a temporary name until they are complete, so you never mistake half a
 
 ## Saved commands
 
-Choose **Snippets** at the bottom of the sidebar to save commands you use often.
+Choose **Snippets** in the menu on the left to save commands you use often.
 
 - **In a terminal:** open the command palette with Ctrl+Shift+P, choose the snippet, then **Insert** to look at it first or **Run** to start it at once.
 - **On several servers:** choose **Run…** next to the snippet. Check the command, choose the servers, and start it. Each server gets its own result, with everything the command printed and whether it worked.
@@ -104,13 +112,13 @@ Choose **Snippets** at the bottom of the sidebar to save commands you use often.
 
 ## Settings
 
-Choose the gear at the bottom of the sidebar to change:
+Choose **Settings** in the menu on the left to change:
 
 - **Theme:** light, dark, or the same as Windows. Terminals follow it.
 - **Text size** in terminals.
 - **Remember on this device**, and your master password.
 
-The lock next to the gear closes all connections and asks for the master password again.
+**Lock**, at the bottom of the menu, closes all connections and asks for the master password again.
 
 ## Keyboard shortcuts
 
@@ -123,19 +131,19 @@ Everything can be done from the keyboard. Tab moves between buttons and fields, 
 | Find | Ctrl+Shift+F |
 | Split right, down | Ctrl+Shift+E, Ctrl+Shift+O |
 | Next, previous tab | Ctrl+Tab, Ctrl+Shift+Tab |
-| Close a tab | Ctrl+Shift+W |
+| Close a tab, or one side of a split | Ctrl+Shift+W |
 | Larger, smaller, normal text | Ctrl+Plus, Ctrl+Minus, Ctrl+0 |
 | Scroll a page | Shift+Page Up, Shift+Page Down |
 
-In a terminal, Tab goes to the server. Use the command palette to leave it.
+In a terminal, Tab goes to the server. Use the command palette to leave it: **Hosts** goes to your servers, and Ctrl+Tab from there goes back.
 
-In the list of servers:
+On the page with your servers:
 
 | | |
 |---|---|
-| Choose a server | Up, Down, Home, End |
+| Choose a server | Arrow keys, Home, End |
 | Connect | Enter |
-| Go from the search box to the list | Down |
+| Go from the search box to the servers | Down |
 | Connect to the first match | Enter in the search box |
 
 In a list of files:

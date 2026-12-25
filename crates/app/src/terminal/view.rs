@@ -33,8 +33,8 @@ use crate::{
         Close, Copy, Find, LIVE_TERMINAL, NextTab, OpenFiles, PageDown, PageUp, Paste, PreviousTab,
         SESSION, Snippets, SplitDown, SplitRight, TERMINAL,
     },
-    connection::{Connection, ConnectionEvent, SessionEvent, tab_title},
-    theme,
+    connection::{Connection, ConnectionEvent, Mark, SessionEvent},
+    theme, ui,
 };
 
 /// How much output is shown at once. Small enough to stay smooth when a lot arrives.
@@ -55,6 +55,7 @@ pub struct TerminalView {
     pub(super) mouse: Mouse,
     pub(super) find: Option<FindBar>,
     pub(super) focus: FocusHandle,
+    split: bool,
     _events: [Subscription; 3],
 }
 
@@ -176,6 +177,7 @@ impl TerminalView {
             mouse: Mouse::default(),
             find: None,
             focus: cx.focus_handle(),
+            split: false,
             _events,
         }
     }
@@ -183,6 +185,20 @@ impl TerminalView {
     /// Whether closing this would end a connection.
     pub fn is_open(&self, cx: &App) -> bool {
         self.connection.read(cx).is_open()
+    }
+
+    /// Whether there are others next to it, so that it shows which one has the keyboard.
+    pub fn set_split(&mut self, split: bool, cx: &mut Context<Self>) {
+        self.split = split;
+        cx.notify();
+    }
+
+    pub fn mark(&self, cx: &App) -> Mark {
+        self.connection.read(cx).mark()
+    }
+
+    pub fn menu(&self, entries: PopupMenu) -> PopupMenu {
+        menu(entries, &self.focus)
     }
 
     pub fn is_live(&self, cx: &App) -> bool {
@@ -384,7 +400,6 @@ impl TerminalView {
             .w_full()
             .px_2()
             .py_1()
-            .bg(color(self.terminal.palette().background))
             .child(grid);
         if mouse_taken {
             return screen.into_any_element();
@@ -465,9 +480,9 @@ impl BasePanel for TerminalView {
 }
 
 impl Panel for TerminalView {
-    fn title(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let connection = self.connection.read(cx);
-        tab_title(connection.name.clone(), connection.dot(cx))
+    /// The tabs at the top of the window do that.
+    fn title_bar(&self, _: &App) -> bool {
+        false
     }
 
     fn zoom_control(&self, _: &App) -> Option<PanelControl> {
@@ -477,15 +492,6 @@ impl Panel for TerminalView {
     fn inner_padding(&self, _: &App) -> bool {
         false
     }
-
-    fn dropdown_menu(
-        &mut self,
-        entries: PopupMenu,
-        _: &mut Window,
-        _: &mut Context<Self>,
-    ) -> PopupMenu {
-        menu(entries, &self.focus)
-    }
 }
 
 impl Render for TerminalView {
@@ -494,6 +500,21 @@ impl Render for TerminalView {
             let whole = connection.whole.clone();
             (whole, connection.bar(cx), connection.cover(cx))
         });
+        let in_use = self.split && whole.contains_focused(window, cx);
+        let pane = ui::pane(cx)
+            .bg(color(self.terminal.palette().background))
+            .when(in_use, |pane| pane.border_color(cx.theme().ring))
+            .child(
+                div()
+                    .flex()
+                    .flex_1()
+                    .min_h_0()
+                    .p_1()
+                    .child(self.screen(window, cx)),
+            )
+            .children(bar)
+            .children(self.find_bar(cx))
+            .children(cover);
         div()
             .id(("session", cx.entity_id()))
             .key_context(SESSION)
@@ -509,13 +530,10 @@ impl Render for TerminalView {
             .on_action(cx.listener(|this, _: &Find, window, cx| this.open_find(window, cx)))
             .on_action(cx.listener(|_, _: &NextTab, _, cx| cx.emit(SessionEvent::Step(1))))
             .on_action(cx.listener(|_, _: &PreviousTab, _, cx| cx.emit(SessionEvent::Step(-1))))
-            .relative()
-            .v_flex()
             .size_full()
-            .child(self.screen(window, cx))
-            .children(bar)
-            .children(self.find_bar(cx))
-            .children(cover)
+            .p_1()
+            .bg(theme::look(cx).bar)
+            .child(pane)
     }
 }
 

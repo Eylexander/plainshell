@@ -30,6 +30,7 @@ pub fn card(
         .inset_0()
         .occlude()
         .overflow_y_scroll()
+        .rounded(ui::PANE_RADIUS - px(1.))
         .bg(cx.theme().background)
         .child(
             div()

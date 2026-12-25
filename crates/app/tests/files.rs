@@ -3,7 +3,7 @@ mod common;
 use std::fs;
 
 use common::{
-    Harness, Side, known, row,
+    Harness, Side, known,
     server::{Rules, TestServer},
     shortcut,
 };
@@ -339,7 +339,7 @@ async fn an_unknown_server_is_shown_first(cx: &mut TestAppContext) {
         ..Default::default()
     };
     let mut h = Harness::unlocked(cx, contents).await;
-    h.click(row(&host));
+    h.select(&host);
     h.click(format!("files-{}", host.id));
     h.wait_shown("server-accept");
     assert_eq!(h.label("server-fingerprint"), Some(server.fingerprint()));
@@ -364,7 +364,7 @@ async fn a_changed_identity_is_blocked(cx: &mut TestAppContext) {
         ..Default::default()
     };
     let mut h = Harness::unlocked(cx, contents).await;
-    h.click(row(&host));
+    h.select(&host);
     h.click(format!("files-{}", host.id));
     h.wait_shown("server-changed");
     assert!(!h.exists("remote"));
@@ -384,7 +384,7 @@ async fn a_server_without_files_says_so(cx: &mut TestAppContext) {
         ..Default::default()
     };
     let mut h = Harness::unlocked(cx, contents).await;
-    h.click(row(&host));
+    h.select(&host);
     h.click(format!("files-{}", host.id));
     h.wait_label("session-ended", "The server does not offer file transfer.");
 }
@@ -430,7 +430,7 @@ async fn files_and_terminals_share_the_tabs(cx: &mut TestAppContext) {
     h.press(shortcut::CLOSE);
     h.wait_screen("$");
     common::server::wait_until("the files to disconnect", || server.open_connections() == 1);
-    h.click(row(&host));
+    h.select(&host);
     h.click(format!("files-{}", host.id));
     h.wait_path(Remote, "/home/admin");
 }

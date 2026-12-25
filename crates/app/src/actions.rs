@@ -32,6 +32,8 @@ actions!(
         ToHosts,
         NextHost,
         PreviousHost,
+        HostLeft,
+        HostRight,
         FirstHost,
         LastHost,
         ConnectHost,
@@ -56,7 +58,7 @@ pub const FIND: &str = "Find";
 /// One side of a files tab.
 pub const FILES: &str = "Files";
 
-/// The field above the list of hosts, and the list.
+/// The field above the hosts, and the chosen host.
 pub const SEARCH: &str = "Search";
 pub const HOSTS: &str = "Hosts";
 /// The head of a column in a list of files.
@@ -96,8 +98,8 @@ pub fn init(cx: &mut App) {
         KeyBinding::new(pick("cmd-+", "ctrl-+"), LargerText, session),
         KeyBinding::new(pick("cmd--", "ctrl--"), SmallerText, session),
         KeyBinding::new(pick("cmd-0", "ctrl-0"), NormalText, session),
-        KeyBinding::new("ctrl-tab", NextTab, session),
-        KeyBinding::new("ctrl-shift-tab", PreviousTab, session),
+        KeyBinding::new("ctrl-tab", NextTab, Some(WORKSPACE)),
+        KeyBinding::new("ctrl-shift-tab", PreviousTab, Some(WORKSPACE)),
         KeyBinding::new("shift-pageup", PageUp, terminal),
         KeyBinding::new("shift-pagedown", PageDown, terminal),
         KeyBinding::new("enter", OpenEntry, entries),
@@ -110,6 +112,8 @@ pub fn init(cx: &mut App) {
         KeyBinding::new("down", ToHosts, Some("Search > Input")),
         KeyBinding::new("down", NextHost, hosts),
         KeyBinding::new("up", PreviousHost, hosts),
+        KeyBinding::new("left", HostLeft, hosts),
+        KeyBinding::new("right", HostRight, hosts),
         KeyBinding::new("home", FirstHost, hosts),
         KeyBinding::new("end", LastHost, hosts),
         KeyBinding::new("enter", ConnectHost, hosts),

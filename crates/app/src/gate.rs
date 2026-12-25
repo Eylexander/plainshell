@@ -170,6 +170,7 @@ impl Render for Gate {
             .v_flex()
             .w(px(340.))
             .gap_4()
+            .child(ui::logo(px(44.)))
             .child(div().text_xl().font_semibold().child(title))
             .when(self.create, |form| {
                 form.child(ui::hint(

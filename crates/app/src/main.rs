@@ -3,7 +3,9 @@
 
 use std::rc::Rc;
 
-use gpui_kit::{AppContext, TitlebarOptions, WindowOptions, application, component::TitleBar};
+use gpui_kit::{
+    AppContext, TitlebarOptions, WindowOptions, application, component::TitleBar, point, px,
+};
 use plainshell::{
     MIN_WINDOW_SIZE, NAME,
     device::{ThisDevice, vault_path},
@@ -26,6 +28,8 @@ fn main() {
             window_min_size: Some(MIN_WINDOW_SIZE),
             titlebar: Some(TitlebarOptions {
                 title: Some(NAME.into()),
+                // In the middle of the bar, which is higher than usual.
+                traffic_light_position: Some(point(px(12.), px(17.))),
                 ..TitleBar::title_bar_options()
             }),
             ..TitleBar::window_options()

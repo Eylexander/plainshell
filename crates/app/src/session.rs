@@ -4,14 +4,15 @@ use std::{path::PathBuf, rc::Rc};
 
 use gpui_kit::{
     AnyElement, Context, Entity, IntoElement, Render, Subscription, Window,
-    component::{StyledExt, TitleBar, WindowExt},
+    component::{StyledExt, WindowExt},
     div,
     prelude::*,
+    px,
 };
 use plainshell_vault::Vault;
 
 use crate::{
-    NAME, actions::CloseWindow, device::Device, gate::Gate, settings::Settings, theme,
+    actions::CloseWindow, device::Device, gate::Gate, settings::Settings, theme, ui,
     workspace::Workspace,
 };
 
@@ -116,7 +117,13 @@ impl Session {
 impl Render for Session {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let screen: AnyElement = match &self.screen {
-            Screen::Locked(gate) => gate.clone().into_any_element(),
+            Screen::Locked(gate) => div()
+                .v_flex()
+                .size_full()
+                .child(ui::title_bar(cx).child(ui::logo(px(18.))))
+                .child(div().flex_1().min_h_0().child(gate.clone()))
+                .into_any_element(),
+            // Its tabs are in the title bar.
             Screen::Unlocked(workspace) => workspace.clone().into_any_element(),
         };
         div()
@@ -127,14 +134,6 @@ impl Render for Session {
                     window.remove_window();
                 }
             }))
-            .child(
-                TitleBar::new()
-                    .child(div().text_sm().child(NAME))
-                    // Only Linux needs this. The others ask the window by themselves.
-                    .on_close_window(|_, window, cx| {
-                        window.dispatch_action(Box::new(CloseWindow), cx);
-                    }),
-            )
-            .child(div().flex_1().min_h_0().child(screen))
+            .child(screen)
     }
 }

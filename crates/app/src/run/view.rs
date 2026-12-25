@@ -31,9 +31,9 @@ use plainshell_vault::{HostId, Snippet};
 
 use crate::{
     actions::{Close, NextTab, OpenTerminal, PreviousTab, SESSION},
-    connection::{Connection, ConnectionEvent, SessionEvent, tab_title},
+    connection::{Connection, ConnectionEvent, Mark, SessionEvent},
     snippets::first_line,
-    ui,
+    theme, ui,
 };
 
 /// At least this much of each host's output is kept, and at most twice as much.
@@ -118,7 +118,7 @@ impl Tone {
     fn color(self, cx: &App) -> Hsla {
         let theme = cx.theme();
         match self {
-            Self::Busy => theme.primary,
+            Self::Busy => theme.link,
             Self::Waiting => theme.warning,
             Self::Good => theme.success,
             Self::Bad => theme.danger,
@@ -356,6 +356,29 @@ impl RunView {
     /// How many connections closing this would end.
     pub fn open(&self, cx: &App) -> usize {
         self.jobs.iter().filter(|job| job.is_open(cx)).count()
+    }
+
+    pub fn name(&self) -> SharedString {
+        self.snippet.name.clone().into()
+    }
+
+    /// What matters most comes first.
+    pub fn mark(&self, cx: &App) -> Mark {
+        let tones: Vec<_> = self.jobs.iter().map(|job| job.status(cx).1).collect();
+        let order = [
+            (Tone::Waiting, Mark::Asks),
+            (Tone::Busy, Mark::Busy),
+            (Tone::Bad, Mark::Failed),
+            (Tone::Good, Mark::Done),
+        ];
+        let mark = order.into_iter().find(|(tone, _)| tones.contains(tone));
+        mark.map_or(Mark::Ended, |(_, mark)| mark)
+    }
+
+    pub fn menu(&self, entries: PopupMenu) -> PopupMenu {
+        entries
+            .action_context(self.whole.clone())
+            .menu("Open terminal", Box::new(OpenTerminal))
     }
 
     pub fn is_live_on(&self, host: HostId, cx: &App) -> bool {
@@ -675,31 +698,15 @@ impl BasePanel for RunView {
         false
     }
 
-    /// The usual button to close a tab cannot ask first, so another one takes its place.
-    fn closable(&self, cx: &App) -> bool {
-        self.open(cx) == 0
-    }
-
     fn on_removed(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         self.emit(SessionEvent::Closed, cx);
     }
 }
 
 impl Panel for RunView {
-    fn title(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let tones: Vec<_> = self.jobs.iter().map(|job| job.status(cx).1).collect();
-        // What matters most comes first.
-        let order = [Tone::Waiting, Tone::Busy, Tone::Bad, Tone::Good];
-        let tone = order.into_iter().find(|tone| tones.contains(tone));
-        let title = tab_title(
-            SharedString::from(self.snippet.name.clone()),
-            tone.unwrap_or(Tone::Neutral).color(cx),
-        );
-        let close = cx.listener(|this, _: &ClickEvent, _, cx| {
-            cx.stop_propagation();
-            this.emit(SessionEvent::Close, cx);
-        });
-        ui::tab_with_close(title, self.open(cx) > 0, close)
+    /// The tabs at the top of the window do that.
+    fn title_bar(&self, _: &App) -> bool {
+        false
     }
 
     fn zoom_control(&self, _: &App) -> Option<PanelControl> {
@@ -708,17 +715,6 @@ impl Panel for RunView {
 
     fn inner_padding(&self, _: &App) -> bool {
         false
-    }
-
-    fn dropdown_menu(
-        &mut self,
-        entries: PopupMenu,
-        _: &mut Window,
-        _: &mut Context<Self>,
-    ) -> PopupMenu {
-        entries
-            .action_context(self.whole.clone())
-            .menu("Open terminal", Box::new(OpenTerminal))
     }
 }
 
@@ -746,50 +742,51 @@ impl Render for RunView {
             .on_action(cx.listener(|this, _: &PreviousTab, _, cx| {
                 this.emit(SessionEvent::Step(-1), cx);
             }))
-            .v_flex()
             .size_full()
-            .bg(cx.theme().background)
-            .child(self.header(cx))
+            .p_1()
+            .bg(theme::look(cx).bar)
             .child(
-                div()
-                    .flex()
-                    .flex_1()
-                    .min_h_0()
-                    .w_full()
-                    .child(
-                        div()
-                            .flex_none()
-                            .w(px(170.))
-                            .h_full()
-                            .border_r_1()
-                            .border_color(cx.theme().border)
-                            .child(
-                                div()
-                                    .size_full()
-                                    .p_2()
-                                    .child(
-                                        div()
-                                            .id("run-hosts")
-                                            .role(Role::ListBox)
-                                            .aria_label("Hosts")
-                                            .v_flex()
-                                            .gap_1()
-                                            .children(rows),
-                                    )
-                                    .overflow_y_scrollbar(),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .relative()
-                            .flex_1()
-                            .min_w_0()
-                            .h_full()
-                            .child(match cover {
-                                Some(cover) => cover,
-                                None => self.result(cx),
-                            }),
-                    ),
+                ui::pane(cx).child(self.header(cx)).child(
+                    div()
+                        .flex()
+                        .flex_1()
+                        .min_h_0()
+                        .w_full()
+                        .child(
+                            div()
+                                .flex_none()
+                                .w(px(170.))
+                                .h_full()
+                                .border_r_1()
+                                .border_color(cx.theme().border)
+                                .child(
+                                    div()
+                                        .size_full()
+                                        .p_2()
+                                        .child(
+                                            div()
+                                                .id("run-hosts")
+                                                .role(Role::ListBox)
+                                                .aria_label("Hosts")
+                                                .v_flex()
+                                                .gap_1()
+                                                .children(rows),
+                                        )
+                                        .overflow_y_scrollbar(),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .relative()
+                                .flex_1()
+                                .min_w_0()
+                                .h_full()
+                                .child(match cover {
+                                    Some(cover) => cover,
+                                    None => self.result(cx),
+                                }),
+                        ),
+                ),
             )
     }
 }

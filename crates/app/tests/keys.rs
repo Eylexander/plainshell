@@ -14,14 +14,14 @@ async fn import(h: &mut Harness, name: &str, private: &str) {
 #[gpui_kit::test]
 async fn imports_a_pasted_key_and_offers_it_to_hosts(cx: &mut TestAppContext) {
     let mut h = Harness::unlocked(cx, Contents::default()).await;
-    h.click("keys");
+    h.page("keys");
     assert!(h.exists("keys-empty"));
     let private = private_key("");
     import(&mut h, "laptop", &private).await;
     assert_eq!(h.label("key-error"), None);
     assert!(!h.exists("keys-empty"));
 
-    h.click("new-host");
+    h.page("new-host");
     h.fill("host-address", "web");
     h.fill("host-username", "admin");
     h.click("auth-key");
@@ -38,7 +38,7 @@ async fn imports_a_pasted_key_and_offers_it_to_hosts(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 async fn encrypted_key_asks_for_its_passphrase(cx: &mut TestAppContext) {
     let mut h = Harness::unlocked(cx, Contents::default()).await;
-    h.click("keys");
+    h.page("keys");
     assert!(!h.exists("key-passphrase"));
     import(&mut h, "laptop", &private_key("open sesame")).await;
     assert_eq!(
@@ -67,7 +67,7 @@ async fn encrypted_key_asks_for_its_passphrase(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 async fn rejects_other_text_and_duplicates(cx: &mut TestAppContext) {
     let mut h = Harness::unlocked(cx, Contents::default()).await;
-    h.click("keys");
+    h.page("keys");
     import(&mut h, "nonsense", "hello").await;
     assert_eq!(
         h.label("key-private-error").as_deref(),
@@ -87,7 +87,7 @@ async fn rejects_other_text_and_duplicates(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 async fn key_in_use_cannot_be_deleted(cx: &mut TestAppContext) {
     let mut h = Harness::unlocked(cx, Contents::default()).await;
-    h.click("keys");
+    h.page("keys");
     import(&mut h, "laptop", &private_key("")).await;
     let mut contents = h.saved().await;
     let mut web = host("web");
@@ -96,7 +96,7 @@ async fn key_in_use_cannot_be_deleted(cx: &mut TestAppContext) {
     let delete = format!("key-delete-{}", contents.keys[0].id);
 
     let mut h = Harness::unlocked(cx, contents.clone()).await;
-    h.click("keys");
+    h.page("keys");
     h.click(delete.clone());
     h.settle();
     assert_eq!(
@@ -106,7 +106,7 @@ async fn key_in_use_cannot_be_deleted(cx: &mut TestAppContext) {
 
     contents.hosts.clear();
     let mut h = Harness::unlocked(cx, contents).await;
-    h.click("keys");
+    h.page("keys");
     h.click(delete);
     h.settle();
     h.click("ok");

@@ -533,8 +533,6 @@ impl Render for Queue {
             .flex_none()
             .w_full()
             .pb_1()
-            .border_t_1()
-            .border_color(cx.theme().border)
             .child(self.header(cx))
             .child(
                 uniform_list(

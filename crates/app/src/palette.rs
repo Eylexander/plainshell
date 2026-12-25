@@ -22,8 +22,9 @@ use crate::{
         SmallerText, SplitDown, SplitRight,
     },
     snippets::first_line,
+    tabs::View,
     ui,
-    workspace::{Destination, Page, TabCommand, View, Workspace},
+    workspace::{Destination, Page, TabCommand, Workspace},
 };
 
 /// What the palette lists.
@@ -375,11 +376,12 @@ impl Workspace {
 
     fn actions(&self) -> Vec<Entry> {
         let mut actions = vec![];
-        if !matches!(self.page, Page::Home) && self.has_tabs() {
-            let to = Destination::Home;
+        if !matches!(self.page, Page::Tab) && self.has_tabs() {
+            let to = Destination::Tabs;
             actions.push(Entry::new("Back to tabs", IconName::ArrowLeft, to));
         }
         actions.extend([
+            Entry::new("Hosts", IconName::Server, Destination::Hosts),
             Entry::new("New host", IconName::Plus, Destination::NewHost),
             Entry::new("New snippet", IconName::Plus, Destination::NewSnippet),
             Entry::new("Snippets", IconName::Code, Destination::Snippets),

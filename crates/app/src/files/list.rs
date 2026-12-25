@@ -203,8 +203,8 @@ impl<P: Clone + Eq + Hash + 'static> List<P> {
     fn name_cell(&self, row: &Row<P>, cx: &App) -> gpui_kit::Div {
         let theme = cx.theme();
         let (icon, color) = match row.entry.kind {
-            Kind::Folder => (IconName::Folder, theme.primary),
-            Kind::FolderLink => (IconName::FolderSymlink, theme.primary),
+            Kind::Folder => (IconName::Folder, theme.link),
+            Kind::FolderLink => (IconName::FolderSymlink, theme.link),
             Kind::File | Kind::Other => (IconName::File, theme.muted_foreground),
         };
         div()

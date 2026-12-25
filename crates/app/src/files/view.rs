@@ -6,11 +6,11 @@ use std::{
 };
 
 use gpui_kit::{
-    App, ClickEvent, Context, Entity, EventEmitter, FocusHandle, Focusable, IntoElement,
-    KeyDownEvent, Render, SharedString, Subscription, TestSupportExt, Window,
+    App, Context, Entity, EventEmitter, FocusHandle, Focusable, IntoElement, KeyDownEvent, Render,
+    SharedString, Subscription, TestSupportExt, Window,
     assets::IconName,
     component::{
-        ActiveTheme, StyledExt, WindowExt,
+        StyledExt, WindowExt,
         button::ButtonVariant,
         dock::{BasePanel, Panel, PanelControl, PanelEvent},
         menu::PopupMenu,
@@ -30,8 +30,8 @@ use super::{
 };
 use crate::{
     actions::{Close, NextTab, OpenTerminal, PreviousTab, SESSION},
-    connection::{Connection, ConnectionEvent, SessionEvent, tab_title},
-    ui,
+    connection::{Connection, ConnectionEvent, Mark, SessionEvent},
+    theme, ui,
 };
 
 pub struct FilesView {
@@ -142,6 +142,20 @@ impl FilesView {
     /// Whether closing this would end a connection.
     pub fn is_open(&self, cx: &App) -> bool {
         self.connection.read(cx).is_open()
+    }
+
+    pub fn name(&self, cx: &App) -> SharedString {
+        format!("{} files", self.connection.read(cx).name).into()
+    }
+
+    pub fn mark(&self, cx: &App) -> Mark {
+        self.connection.read(cx).mark()
+    }
+
+    pub fn menu(&self, entries: PopupMenu, cx: &App) -> PopupMenu {
+        entries
+            .action_context(self.connection.read(cx).whole.clone())
+            .menu("Open terminal", Box::new(OpenTerminal))
     }
 
     pub fn is_live(&self, cx: &App) -> bool {
@@ -373,26 +387,15 @@ impl BasePanel for FilesView {
         false
     }
 
-    /// The usual button to close a tab cannot ask first, so another one takes its place.
-    fn closable(&self, cx: &App) -> bool {
-        self.unfinished(cx) == 0
-    }
-
     fn on_removed(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         cx.emit(SessionEvent::Closed);
     }
 }
 
 impl Panel for FilesView {
-    fn title(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let connection = self.connection.read(cx);
-        let title = tab_title(format!("{} files", connection.name), connection.dot(cx));
-        let busy = self.unfinished(cx) > 0;
-        let close = cx.listener(|_, _: &ClickEvent, _, cx| {
-            cx.stop_propagation();
-            cx.emit(SessionEvent::Close);
-        });
-        ui::tab_with_close(title, busy, close)
+    /// The tabs at the top of the window do that.
+    fn title_bar(&self, _: &App) -> bool {
+        false
     }
 
     fn zoom_control(&self, _: &App) -> Option<PanelControl> {
@@ -401,17 +404,6 @@ impl Panel for FilesView {
 
     fn inner_padding(&self, _: &App) -> bool {
         false
-    }
-
-    fn dropdown_menu(
-        &mut self,
-        entries: PopupMenu,
-        _: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> PopupMenu {
-        entries
-            .action_context(self.connection.read(cx).whole.clone())
-            .menu("Open terminal", Box::new(OpenTerminal))
     }
 }
 
@@ -433,27 +425,36 @@ impl Render for FilesView {
             )
             .on_action(cx.listener(|_, _: &NextTab, _, cx| cx.emit(SessionEvent::Step(1))))
             .on_action(cx.listener(|_, _: &PreviousTab, _, cx| cx.emit(SessionEvent::Step(-1))))
-            .relative()
             .v_flex()
             .size_full()
-            .bg(cx.theme().background)
+            .bg(theme::look(cx).bar)
             // Without a connection nothing here can be used, so it is not drawn at all.
-            .when(cover.is_none(), |tab| {
-                tab.child(
-                    div()
-                        .flex()
-                        .flex_1()
-                        .min_h_0()
-                        .w_full()
-                        .child(self.local.clone())
-                        .child(div().flex_none().w_px().h_full().bg(cx.theme().border))
-                        .child(self.remote.clone()),
-                )
-                .when(!self.queue.read(cx).is_empty(), |tab| {
-                    tab.child(self.queue.clone())
-                })
+            .map(|tab| match cover {
+                Some(cover) => tab.p_1().child(ui::pane(cx).child(cover)),
+                None => tab
+                    .child(
+                        div()
+                            .flex()
+                            .flex_1()
+                            .min_h_0()
+                            .w_full()
+                            .child(side(self.local.clone(), cx))
+                            .child(side(self.remote.clone(), cx)),
+                    )
+                    .when(!self.queue.read(cx).is_empty(), |tab| {
+                        tab.child(below(self.queue.clone(), cx))
+                    }),
             })
-            .children(bar)
-            .children(cover)
+            .children(bar.map(|bar| below(bar, cx)))
     }
+}
+
+fn side(files: impl IntoElement, cx: &App) -> impl IntoElement {
+    let pane = ui::pane(cx).child(files);
+    div().flex_1().min_w_0().h_full().p_1().child(pane)
+}
+
+fn below(content: impl IntoElement, cx: &App) -> impl IntoElement {
+    let pane = ui::pane(cx).h_auto().child(content);
+    div().flex_none().w_full().p_1().child(pane)
 }

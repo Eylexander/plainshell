@@ -1,6 +1,6 @@
 mod common;
 
-use common::{Harness, connected, host, known, row, server::TestServer, shortcut, snippet};
+use common::{Harness, connected, host, known, server::TestServer, shortcut, snippet};
 use gpui_kit::{TestAppContext, test::TestWindowExt};
 use plainshell_vault::{Contents, Host, Snippet};
 
@@ -20,7 +20,7 @@ async fn start(cx: &TestAppContext, server: &TestServer, snippets: &[Snippet]) -
 }
 
 fn connect(h: &mut Harness, host: &Host) {
-    h.double_click(row(host));
+    h.connect(host);
     h.wait_screen("$");
 }
 
@@ -46,7 +46,7 @@ async fn the_shortcut_works_everywhere(cx: &mut TestAppContext) {
     h.settle();
     h.ui(|window, cx| window.input("eb", cx));
     assert_eq!(h.field("search"), "web", "the keyboard went back");
-    h.click("new-host");
+    h.page("new-host");
     h.palette();
     h.press("escape");
     h.settle();
@@ -71,7 +71,7 @@ async fn the_shortcut_works_everywhere(cx: &mut TestAppContext) {
     h.settle();
     h.press(shortcut::CLOSE);
     h.settle();
-    assert!(h.exists("home"));
+    assert!(h.exists("new-host"));
     h.palette();
 }
 
@@ -147,7 +147,7 @@ async fn without_a_terminal_a_snippet_goes_to_the_hosts(cx: &mut TestAppContext)
     assert_eq!(h.label("run-command").as_deref(), Some("df -h"));
 
     // With one, that is one more choice.
-    h.click("back-to-tabs");
+    h.click(("tab", 0usize));
     h.click("reconnect");
     h.wait_until("the new session", |window| {
         window.try_find("reconnect").is_none()
@@ -184,7 +184,7 @@ async fn running_a_snippet_presses_enter(cx: &mut TestAppContext) {
     let (mut h, web) = start(cx, &server, std::slice::from_ref(&both)).await;
     connect(&mut h, &web);
     // Also from a page that covers the terminal.
-    h.click("snippets");
+    h.page("snippets");
     h.click(format!("snippet-run-{}", both.id));
     h.settle();
     h.pick("Run in web");
@@ -282,9 +282,9 @@ async fn actions_go_where_they_say(cx: &mut TestAppContext) {
     h.palette();
     h.pick("Back to tabs");
     assert!(h.exists("local"));
-    h.click("keys");
-    h.click("back-to-tabs");
-    assert!(h.exists("local") && !h.exists("back-to-tabs"));
+    h.page("keys");
+    h.click(("tab", 1usize));
+    assert!(h.exists("local") && !h.exists("keys"));
     h.palette();
     h.pick("Open terminal");
     h.wait_screen("$");
@@ -299,7 +299,7 @@ async fn actions_go_where_they_say(cx: &mut TestAppContext) {
 async fn unsaved_changes_are_not_lost(cx: &mut TestAppContext) {
     let server = TestServer::password("hunter2");
     let (mut h, _) = start(cx, &server, &[]).await;
-    h.click("new-host");
+    h.page("new-host");
     h.fill("host-address", "half");
     h.palette();
     h.pick("Keys");
@@ -317,7 +317,7 @@ async fn questions_and_the_locked_screen_ignore_it(cx: &mut TestAppContext) {
         ..Default::default()
     };
     let mut h = Harness::unlocked(cx, contents).await;
-    h.click("new-host");
+    h.page("new-host");
     h.fill("host-address", "half");
     h.click("host-cancel");
     h.settle();
@@ -327,7 +327,7 @@ async fn questions_and_the_locked_screen_ignore_it(cx: &mut TestAppContext) {
     h.click("ok");
     h.settle();
 
-    h.click("lock");
+    h.page("lock");
     h.wait_for("gate-submit").await;
     h.press(shortcut::PALETTE);
     h.settle();

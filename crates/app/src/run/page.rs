@@ -41,7 +41,7 @@ impl Workspace {
         let Some(snippet) = snippets.iter().find(|s| s.id == id).cloned() else {
             return;
         };
-        let search = cx.new(|cx| InputState::new(window, cx).placeholder("Search"));
+        let search = cx.new(|cx| InputState::new(window, cx).placeholder("Search hosts"));
         let _changed = cx.observe(&search, |_, _, cx| cx.notify());
         search.update(cx, |search, cx| search.focus(window, cx));
         self.page = Page::Run(RunPage {
@@ -68,7 +68,6 @@ impl Workspace {
         }
         let snippet = page.snippet.clone();
         let view = cx.new(|cx| RunView::new(snippet, hosts, window, cx));
-        self.page = Page::Home;
         self.open_run(view, window, cx);
     }
 

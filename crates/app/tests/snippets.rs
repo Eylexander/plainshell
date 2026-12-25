@@ -31,7 +31,7 @@ fn listed(h: &mut Harness, all: &[&Snippet]) -> Vec<String> {
 #[gpui_kit::test]
 async fn adds_a_snippet_that_survives_locking(cx: &mut TestAppContext) {
     let mut h = Harness::unlocked(cx, Contents::default()).await;
-    h.click("snippets");
+    h.page("snippets");
     assert_eq!(
         h.label("snippets-empty").as_deref(),
         Some("No snippets yet")
@@ -59,7 +59,7 @@ async fn adds_a_snippet_that_survives_locking(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 async fn explains_what_is_missing(cx: &mut TestAppContext) {
     let mut h = Harness::unlocked(cx, Contents::default()).await;
-    h.click("snippets");
+    h.page("snippets");
     h.click("new-snippet");
     h.fill("snippet-command", " \n ");
     h.click("snippet-save");
@@ -86,7 +86,7 @@ async fn explains_what_is_missing(cx: &mut TestAppContext) {
 async fn edits_and_deletes(cx: &mut TestAppContext) {
     let (mut disk, load) = (snippet("Disk", "df -h"), snippet("Load", "uptime"));
     let mut h = Harness::unlocked(cx, with_snippets([disk.clone(), load.clone()])).await;
-    h.click("snippets");
+    h.page("snippets");
     edit(&mut h, &disk);
     h.fill("snippet-command", "df -h /");
     h.click("snippet-save");
@@ -112,7 +112,7 @@ async fn the_list_is_sorted_and_can_be_searched(cx: &mut TestAppContext) {
     let logs = snippet("logs", "journalctl -u nginx\ntail x");
     let all = [&web, &disk, &logs];
     let mut h = Harness::unlocked(cx, with_snippets(all.map(Clone::clone))).await;
-    h.click("snippets");
+    h.page("snippets");
     assert_eq!(listed(&mut h, &all), ["Disk", "logs", "restart web"]);
     h.ui(|window, cx| window.input("NGINX", cx));
     assert_eq!(listed(&mut h, &all), ["logs", "restart web"]);
@@ -131,15 +131,15 @@ async fn leaving_an_edited_snippet_asks_first(cx: &mut TestAppContext) {
         ..with_snippets([disk.clone()])
     };
     let mut h = Harness::unlocked(cx, contents).await;
-    h.click("snippets");
+    h.page("snippets");
     edit(&mut h, &disk);
-    h.click("keys");
+    h.page("keys");
     assert!(h.exists("keys-empty"), "nothing changed, so no question");
 
-    h.click("snippets");
+    h.page("snippets");
     edit(&mut h, &disk);
     h.fill("snippet-command", "half finished");
-    h.click("lock");
+    h.page("lock");
     h.settle();
     h.click("cancel");
     h.settle();
@@ -157,7 +157,7 @@ async fn failed_save_keeps_the_form_open(cx: &mut TestAppContext) {
     blocked.push(".tmp");
     std::fs::create_dir(&blocked).unwrap();
 
-    h.click("snippets");
+    h.page("snippets");
     h.click("new-snippet");
     h.fill("snippet-name", "Disk");
     h.fill("snippet-command", "df");

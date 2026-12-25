@@ -1,6 +1,6 @@
 mod common;
 
-use common::{Harness, known, row, server::TestServer, shortcut};
+use common::{Harness, known, server::TestServer, shortcut};
 use gpui_kit::{TestAppContext, VisualTestContext, test::TestWindowExt};
 use plainshell_vault::{Contents, Host};
 
@@ -20,11 +20,11 @@ async fn one_click_only_selects(cx: &mut TestAppContext) {
     let server = TestServer::password("hunter2");
     let (mut h, web, db) = two_hosts(cx, &server).await;
     let connect = |host: &Host| format!("connect-{}", host.id);
-    h.click(row(&web));
+    h.select(&web);
     assert!(h.exists(connect(&web)) && !h.exists(connect(&db)));
-    h.click(row(&db));
+    h.select(&db);
     assert!(!h.exists(connect(&web)) && h.exists(connect(&db)));
-    assert!(h.exists("home"));
+    assert!(h.exists("new-host"));
 
     h.click(connect(&db));
     h.wait_screen("welcome");
@@ -44,6 +44,7 @@ async fn enter_in_the_search_box_connects(cx: &mut TestAppContext) {
     h.wait_screen("got: hello");
 
     // Nothing matches, so nothing happens.
+    h.click("home");
     h.fill("search", "nothing");
     h.press("enter");
     h.settle();
@@ -54,12 +55,12 @@ async fn enter_in_the_search_box_connects(cx: &mut TestAppContext) {
 async fn tabs_are_separate_sessions(cx: &mut TestAppContext) {
     let server = TestServer::password("hunter2");
     let (mut h, web, db) = two_hosts(cx, &server).await;
-    h.double_click(row(&web));
+    h.connect(&web);
     h.wait_screen("$");
     h.type_line("one");
     h.wait_screen("got: one");
 
-    h.double_click(row(&db));
+    h.connect(&db);
     h.wait_screen("$");
     h.type_line("two");
     h.wait_screen("got: two");
@@ -74,10 +75,12 @@ async fn tabs_are_separate_sessions(cx: &mut TestAppContext) {
     h.wait_screen("got: two");
 
     // Editing a host covers the terminals without ending them.
-    h.click(row(&web));
+    h.select(&web);
     h.click(format!("edit-{}", web.id));
     assert!(h.exists("host-name") && !h.exists("terminal"));
     h.click("host-cancel");
+    assert!(h.exists("new-host"));
+    h.click(("tab", 1usize));
     h.wait_screen("got: two");
     assert_eq!(server.open_connections(), 2);
 
@@ -87,7 +90,7 @@ async fn tabs_are_separate_sessions(cx: &mut TestAppContext) {
     h.wait_screen("got: last");
     h.press(shortcut::CLOSE);
     h.settle();
-    assert!(h.exists("home"));
+    assert!(h.exists("new-host"));
     server.wait_until_idle();
 }
 
@@ -95,9 +98,9 @@ async fn tabs_are_separate_sessions(cx: &mut TestAppContext) {
 async fn splitting_opens_the_same_host_beside_it(cx: &mut TestAppContext) {
     let server = TestServer::password("hunter2");
     let (mut h, web, db) = two_hosts(cx, &server).await;
-    h.double_click(row(&db));
+    h.connect(&db);
     h.wait_screen("$");
-    h.double_click(row(&web));
+    h.connect(&web);
     h.wait_screen("$");
     h.type_line("left");
     h.wait_screen("got: left");
@@ -122,35 +125,161 @@ async fn splitting_opens_the_same_host_beside_it(cx: &mut TestAppContext) {
     let screens = h.screens();
     assert!(screens[0].contains("got: left") && !screens[0].contains("right"));
 
-    // A host opened now joins the side in use.
-    h.double_click(row(&db));
-    h.wait_until("a tab on the right", |window| {
-        let shown = window.find_all("terminal");
-        shown.len() == 2 && shown[0].label() == Some("web") && shown[1].label() == Some("db")
-    });
+    // A host opened now gets a tab of its own.
+    h.connect(&db);
+    h.wait_screen("$");
+    assert_eq!(h.label("terminal").as_deref(), Some("db"));
+    assert!(h.exists(("tab", 2usize)));
+    h.press(shortcut::CLOSE);
+    h.settle();
 
+    // Closing takes one side at a time, then the tab.
+    assert_eq!(h.screens().len(), 2);
+    h.press(shortcut::CLOSE);
+    h.wait_screen("got: left");
+    h.type_line("again");
+    h.wait_screen("got: again");
     h.press(shortcut::CLOSE);
     h.settle();
-    h.press(shortcut::CLOSE);
+    assert_eq!(h.label("terminal").as_deref(), Some("db"));
+    assert!(!h.exists(("tab", 1usize)));
+}
+
+#[gpui_kit::test]
+async fn three_side_by_side_all_stay_in_view(cx: &mut TestAppContext) {
+    let server = TestServer::password("hunter2");
+    let (mut h, web, _) = two_hosts(cx, &server).await;
+    h.connect(&web);
+    h.wait_screen("$");
+    for (count, split) in [(2, shortcut::SPLIT_RIGHT), (3, shortcut::SPLIT_DOWN)] {
+        h.press(split);
+        h.wait_screens("one more", |shown| {
+            shown.len() == count && shown.iter().all(|text| text.contains('$'))
+        });
+    }
+    // The button in the strip closes all of them.
+    h.click("close-tab");
     h.settle();
-    assert_eq!(h.screens().len(), 1);
-    assert!(h.screens()[0].contains("got: left"));
+    assert!(h.exists("new-host") && !h.exists(("tab", 0usize)));
+    server.wait_until_idle();
+}
+
+#[gpui_kit::test]
+async fn the_strip_shows_and_closes_tabs(cx: &mut TestAppContext) {
+    let server = TestServer::password("hunter2");
+    let (mut h, web, db) = two_hosts(cx, &server).await;
+    for (host, text) in [(&web, "one"), (&db, "two"), (&web, "three")] {
+        h.connect(host);
+        h.wait_screen("$");
+        h.type_line(text);
+        h.wait_screen(&format!("got: {text}"));
+    }
+    assert_eq!(h.label(("tab", 1usize)).as_deref(), Some("db, connected"));
+    h.click(("tab", 0usize));
+    h.wait_screen("got: one");
+    h.type_line("typed at once");
+    h.wait_screen("got: typed at once");
+
+    // One in front of it, and one behind it that stays out of view.
+    h.middle_click(("tab", 1usize));
+    h.wait_screen("got: one");
+    h.click(("tab", 1usize));
+    h.wait_screen("got: three");
+    h.middle_click(("tab", 0usize));
+    h.wait_screen("got: three");
+    assert_eq!(server.open_connections(), 1);
+
+    // From the pages back to it, with the mouse and without.
+    h.click("home");
+    h.press("tab");
+    for _ in 0..20 {
+        let there = h.ui(|w, _| w.find(("tab", 0usize)).focused() == Some(true));
+        if there {
+            break;
+        }
+        h.press("tab");
+    }
+    h.press("enter");
+    h.wait_screen("got: three");
+    h.click("home");
+    assert!(h.exists("new-host") && !h.exists("terminal"));
+    h.press("ctrl-tab");
+    h.wait_screen("got: three");
+    h.click("home");
+    h.middle_click(("tab", 0usize));
+    assert!(h.exists("new-host") && !h.exists(("tab", 0usize)));
+    server.wait_until_idle();
+}
+
+#[gpui_kit::test]
+async fn a_tab_does_not_discard_changes_unasked(cx: &mut TestAppContext) {
+    let server = TestServer::password("hunter2");
+    let (mut h, web, _) = two_hosts(cx, &server).await;
+    h.connect(&web);
+    h.wait_screen("$");
+    h.page("new-host");
+    h.fill("host-address", "half");
+    h.click(("tab", 0usize));
+    h.settle();
+    h.click("cancel");
+    h.settle();
+    assert_eq!(h.field("host-address"), "half");
+    h.click(("tab", 0usize));
+    h.settle();
+    h.click("ok");
+    h.settle();
+    h.type_line("back");
+    h.wait_screen("got: back");
+}
+
+#[gpui_kit::test]
+async fn many_tabs_stay_in_reach(cx: &mut TestAppContext) {
+    let server = TestServer::password("hunter2");
+    let (mut h, web, _) = two_hosts(cx, &server).await;
+    for _ in 0..12 {
+        h.connect(&web);
+        h.wait_screen("$");
+    }
+    for at in [11usize, 0, 6] {
+        if at == 0 {
+            // Around the end.
+            h.press("ctrl-tab");
+        } else if at == 6 {
+            (0..6).for_each(|_| h.press("ctrl-tab"));
+        }
+        h.settle();
+        h.ui(|window, _| {
+            let strip = window.find("tabs").bounds();
+            let tab = window.find(("tab", at)).bounds();
+            assert!(
+                strip.left() <= tab.left() && tab.right() <= strip.right(),
+                "{at}: {tab:?} is out of {strip:?}"
+            );
+            let (new, menu) = (
+                window.find("new-tab").bounds(),
+                window.find("menu").bounds(),
+            );
+            assert!(strip.right() <= new.left() && new.right() < menu.left());
+            assert!(menu.right() < window.viewport_size().width);
+        });
+    }
 }
 
 #[gpui_kit::test]
 async fn locking_with_open_connections_asks_first(cx: &mut TestAppContext) {
     let server = TestServer::password("hunter2");
     let (mut h, web, _) = two_hosts(cx, &server).await;
-    h.double_click(row(&web));
+    h.connect(&web);
     h.wait_screen("$");
-    h.click("lock");
+    h.page("lock");
     h.settle();
     h.click("cancel");
     h.settle();
+    h.click(("tab", 0usize));
     h.type_line("still here");
     h.wait_screen("got: still here");
 
-    h.click("lock");
+    h.page("lock");
     h.settle();
     h.click("ok");
     h.wait_for("gate-submit").await;
@@ -162,7 +291,7 @@ async fn closing_the_window_with_open_connections_asks_first(cx: &mut TestAppCon
     let server = TestServer::password("hunter2");
     let (mut h, web, _) = two_hosts(cx, &server).await;
     let close = |h: &Harness| VisualTestContext::from_window(h.window, &h.cx).simulate_close();
-    h.double_click(row(&web));
+    h.connect(&web);
     h.wait_screen("$");
     assert!(!close(&h), "asks instead of closing");
     h.settle();
@@ -179,7 +308,7 @@ async fn closing_the_window_with_open_connections_asks_first(cx: &mut TestAppCon
 async fn both_menus_reach_the_terminal(cx: &mut TestAppContext) {
     let server = TestServer::password("hunter2");
     let (mut h, web, _) = two_hosts(cx, &server).await;
-    h.double_click(row(&web));
+    h.connect(&web);
     h.wait_screen("$");
     h.ui(|window, cx| window.right_click("terminal", cx));
     h.choose("Find");
@@ -188,9 +317,9 @@ async fn both_menus_reach_the_terminal(cx: &mut TestAppContext) {
 
     h.click("menu");
     h.choose("Close");
-    assert!(h.exists("home"));
+    assert!(h.exists("new-host"));
 
-    h.double_click(row(&web));
+    h.connect(&web);
     h.wait_screen("$");
     h.click("menu");
     h.choose("Split right");

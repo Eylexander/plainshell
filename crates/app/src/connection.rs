@@ -2,8 +2,8 @@
 
 use async_channel::Receiver;
 use gpui_kit::{
-    AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Hsla, IntoElement, Role,
-    SharedString, Subscription, TestSupportExt, Window,
+    AnyElement, App, Context, Entity, EventEmitter, FocusHandle, IntoElement, Role, SharedString,
+    Subscription, TestSupportExt, Window,
     base::Placement,
     component::{
         ActiveTheme, Disableable, Sizable, StyledExt, WindowExt,
@@ -19,7 +19,7 @@ use plainshell_vault::KnownServer;
 use crate::{
     NAME,
     ask::{Answered, AskForm, card, identity},
-    ui,
+    theme, ui,
 };
 
 /// What a tab asks of the window around it.
@@ -241,12 +241,14 @@ impl Connection {
         }
     }
 
-    /// The colour that sums up the state.
-    pub fn dot(&self, cx: &App) -> Hsla {
+    /// Sums up the state.
+    pub fn mark(&self) -> Mark {
         match self.state {
-            State::Live => cx.theme().success,
-            State::Ended(_) => cx.theme().muted_foreground,
-            _ => cx.theme().warning,
+            State::Live => Mark::Live,
+            State::Connecting => Mark::Busy,
+            State::UnknownServer { .. } | State::Ask { .. } => Mark::Asks,
+            State::Ended(Ok(())) => Mark::Ended,
+            State::Ended(Err(_)) => Mark::Failed,
         }
     }
 
@@ -398,6 +400,8 @@ impl Connection {
             .py_2()
             .border_t_1()
             .border_color(cx.theme().border)
+            // As round as the pane it is at the bottom of.
+            .rounded_b(ui::PANE_RADIUS - px(1.))
             .bg(cx.theme().background)
             .child(div().flex_1().min_w_0().child(text))
             .child(
@@ -410,14 +414,49 @@ impl Connection {
     }
 }
 
-/// A tab's name, next to the state of its connection.
-pub fn tab_title(name: impl Into<SharedString>, dot: Hsla) -> impl IntoElement {
-    div()
-        .flex()
-        .items_center()
-        .gap_2()
-        .child(div().flex_none().size(px(6.)).rounded_full().bg(dot))
-        .child(name.into())
+/// The state of a tab, shown as the cursor from the app's icon.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Mark {
+    Live,
+    Busy,
+    Asks,
+    Done,
+    Failed,
+    Ended,
+}
+
+impl Mark {
+    pub fn words(self) -> &'static str {
+        match self {
+            Self::Live => "connected",
+            Self::Busy => "in progress",
+            Self::Asks => "needs an answer",
+            Self::Done => "done",
+            Self::Failed => "failed",
+            Self::Ended => "ended",
+        }
+    }
+
+    pub fn draw(self, cx: &App) -> AnyElement {
+        let (theme, live) = (cx.theme(), theme::look(cx).live);
+        let (color, filled) = match self {
+            Self::Live => (live, true),
+            Self::Busy => (live, false),
+            Self::Asks => (theme.link, true),
+            Self::Done => (theme.success, true),
+            Self::Failed => (theme.danger, true),
+            Self::Ended => (theme.muted_foreground, false),
+        };
+        div()
+            .flex_none()
+            .w(px(6.))
+            .h(px(12.))
+            .rounded(px(1.5))
+            .border_1()
+            .border_color(color)
+            .when(filled, |mark| mark.bg(color))
+            .into_any_element()
+    }
 }
 
 /// Why a session ended.

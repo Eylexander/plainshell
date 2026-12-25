@@ -6,7 +6,7 @@ use plainshell_vault::{Auth, Contents, Host, Secret};
 
 /// Opens a host's form the way a person does: select it, then choose Edit.
 fn edit(h: &mut Harness, host: &Host) {
-    h.click(row(host));
+    h.select(host);
     h.click(format!("edit-{}", host.id));
 }
 
@@ -20,7 +20,7 @@ fn with_hosts(hosts: impl Into<Vec<Host>>) -> Contents {
 #[gpui_kit::test]
 async fn adds_a_host_that_survives_locking(cx: &mut TestAppContext) {
     let mut h = Harness::unlocked(cx, Contents::default()).await;
-    h.click("new-host");
+    h.page("new-host");
     h.fill("host-address", " web.example.com ");
     h.fill("host-username", "admin");
     h.fill("host-group", "Work");
@@ -46,7 +46,7 @@ async fn adds_a_host_that_survives_locking(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 async fn explains_what_is_missing(cx: &mut TestAppContext) {
     let mut h = Harness::unlocked(cx, Contents::default()).await;
-    h.click("new-host");
+    h.page("new-host");
     for port in ["0", "65536", "ssh", ""] {
         h.fill("host-port", port);
         h.click("host-save");
@@ -105,7 +105,7 @@ async fn deleting_asks_first(cx: &mut TestAppContext) {
     h.settle();
     h.click("cancel");
     h.settle();
-    assert!(h.exists(row(&web)));
+    assert!(h.exists("host-name"));
 
     h.click("host-delete");
     h.settle();
@@ -129,7 +129,7 @@ async fn leaving_an_edited_form_asks_first(cx: &mut TestAppContext) {
     );
 
     h.fill("host-name", "half finished");
-    edit(&mut h, &web);
+    h.click("home");
     h.settle();
     h.click("cancel");
     h.settle();
@@ -137,10 +137,11 @@ async fn leaving_an_edited_form_asks_first(cx: &mut TestAppContext) {
         h.ui(|window, _| window.find("host-name").value().map(String::from)),
         Some("half finished".into())
     );
-    edit(&mut h, &web);
+    h.click("to-hosts");
     h.settle();
     h.click("ok");
     h.settle();
+    edit(&mut h, &web);
     assert_eq!(
         h.ui(|window, _| window.find("host-name").value().map(String::from)),
         Some("web".into())
@@ -148,7 +149,7 @@ async fn leaving_an_edited_form_asks_first(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-async fn searches_and_groups_the_sidebar(cx: &mut TestAppContext) {
+async fn searches_and_groups_the_hosts(cx: &mut TestAppContext) {
     let (mut web, mut db, nas) = (host("web"), host("db"), host("nas"));
     web.group = Some("Work".into());
     db.group = Some("Home".into());
@@ -167,13 +168,28 @@ async fn searches_and_groups_the_sidebar(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+async fn cards_stand_side_by_side_where_they_fit(cx: &mut TestAppContext) {
+    let hosts: Vec<_> = ["a", "b", "c"].map(host).into();
+    let mut h = Harness::unlocked(cx, with_hosts(hosts.clone())).await;
+    let place = |h: &mut Harness, host: &Host| h.ui(|w, _| w.find(row(host)).bounds());
+    let [a, b, _] = [0, 1, 2].map(|at| place(&mut h, &hosts[at]));
+    assert!(a.left() == b.left() && a.bottom() < b.top());
+
+    h.resize(900., 600.);
+    let [a, b, c] = [0, 1, 2].map(|at| place(&mut h, &hosts[at]));
+    assert!(a.top() == b.top() && a.right() < b.left());
+    assert!(c.left() == a.left() && c.top() > a.bottom());
+    assert_eq!(c.size, a.size, "the last one is as wide as the others");
+}
+
+#[gpui_kit::test]
 async fn failed_save_keeps_the_form_open(cx: &mut TestAppContext) {
     let mut h = Harness::unlocked(cx, Contents::default()).await;
     let mut blocked = h.path.clone().into_os_string();
     blocked.push(".tmp");
     std::fs::create_dir(&blocked).unwrap();
 
-    h.click("new-host");
+    h.page("new-host");
     h.fill("host-address", "web");
     h.fill("host-username", "admin");
     h.click("host-save");

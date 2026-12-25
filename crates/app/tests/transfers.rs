@@ -342,7 +342,7 @@ async fn closing_the_tab_while_copying_asks_first(cx: &mut TestAppContext) {
     wait_running(&mut h, &server);
     // The usual button would not ask.
     assert!(!h.exists(("close-tab", 0usize)));
-    h.click("close-busy");
+    h.click("close-tab");
     h.wait_shown("cancel");
     h.click("cancel");
     h.settle();
@@ -353,7 +353,7 @@ async fn closing_the_tab_while_copying_asks_first(cx: &mut TestAppContext) {
     h.wait_shown("ok");
     h.click("ok");
     server.disk().release();
-    h.wait_shown("home");
+    h.wait_shown("new-host");
     // Nothing is left on the server, and the connection ends after that.
     h.wait_until("cleaning up", |_| server.disk().paths().is_empty());
     server.wait_until_idle();

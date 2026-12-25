@@ -1,7 +1,7 @@
 //! The page with settings. Everything applies at once, except a new master password.
 
 use gpui_kit::{
-    AnyElement, App, Context, Entity, EventEmitter, IntoElement, Render, Role, ScrollHandle,
+    AnyElement, App, Context, Div, Entity, EventEmitter, IntoElement, Render, Role, ScrollHandle,
     SharedString, Subscription, TestSupportExt, Window,
     component::{
         ActiveTheme, Disableable, IconName, StyledExt,
@@ -186,9 +186,8 @@ impl SettingsPage {
                 Settings::change_in(window, cx, |settings| settings.theme = theme);
                 theme::apply(window, cx);
             });
-        section("Appearance")
-            .child(ui::field("theme", "Theme", group, None, cx))
-            .into_any_element()
+        let card = card(cx).child(ui::field("theme", "Theme", group, None, cx));
+        section("Appearance", card)
     }
 
     fn terminal(&self, cx: &Context<Self>) -> AnyElement {
@@ -230,7 +229,7 @@ impl SettingsPage {
                 1,
                 *TEXT_SIZES.end(),
             ));
-        section("Terminal")
+        let card = card(cx)
             .child(ui::field("text-size", "Text size", sizes, None, cx))
             .child(
                 div()
@@ -252,8 +251,8 @@ impl SettingsPage {
                             .text_color(color(palette.foreground))
                             .child(":~$ uptime"),
                     ),
-            )
-            .into_any_element()
+            );
+        section("Terminal", card)
     }
 
     fn security(&self, cx: &Context<Self>) -> AnyElement {
@@ -265,7 +264,7 @@ impl SettingsPage {
                 .disabled(self.busy);
             ui::field(id, label, control, problem.map(|(_, text)| text), cx)
         };
-        section("Security")
+        let card = card(cx)
             .child(
                 div()
                     .v_flex()
@@ -321,32 +320,31 @@ impl SettingsPage {
                                 .child(ui::hint(text, cx)),
                         )
                     }),
-            )
-            .into_any_element()
+            );
+        section("Security", card)
     }
 
     fn about(cx: &App) -> AnyElement {
         let name = format!("{NAME} {}", env!("CARGO_PKG_VERSION"));
-        section("About")
-            .child(
-                div()
-                    .v_flex()
-                    .gap_1()
-                    .child(
-                        div()
-                            .id("version")
-                            .role(Role::Label)
-                            .test_support()
-                            .aria_label(name.clone())
-                            .child(name),
-                    )
-                    .child(ui::hint(
-                        "Free software under the GNU General Public License, version 3. It comes \
+        let card = card(cx).child(
+            div()
+                .v_flex()
+                .gap_1()
+                .child(
+                    div()
+                        .id("version")
+                        .role(Role::Label)
+                        .test_support()
+                        .aria_label(name.clone())
+                        .child(name),
+                )
+                .child(ui::hint(
+                    "Free software under the GNU General Public License, version 3. It comes \
                          with no warranty.",
-                        cx,
-                    )),
-            )
-            .into_any_element()
+                    cx,
+                )),
+        );
+        section("About", card)
     }
 }
 
@@ -357,18 +355,31 @@ pub fn step_text(by: i8, window: &mut Window, cx: &mut App) {
     });
 }
 
-fn section(title: &'static str) -> gpui_kit::Div {
+fn card(cx: &App) -> Div {
     div()
         .v_flex()
         .gap_4()
-        .child(div().text_lg().font_semibold().child(title))
+        .p_4()
+        .rounded(cx.theme().radius_lg)
+        .border_1()
+        .border_color(cx.theme().border)
+        .bg(theme::look(cx).card)
+}
+
+fn section(title: &'static str, card: Div) -> AnyElement {
+    div()
+        .v_flex()
+        .gap_3()
+        .child(div().font_semibold().child(title))
+        .child(card)
+        .into_any_element()
 }
 
 impl Render for SettingsPage {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let page = div()
             .v_flex()
-            .gap_8()
+            .gap_6()
             .child(div().text_xl().font_semibold().child("Settings"))
             .child(self.appearance(cx))
             .child(self.terminal(cx))
