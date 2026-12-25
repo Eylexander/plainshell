@@ -14,7 +14,7 @@ license=(GPL-3.0-only)
 # The program loads Vulkan and Wayland while it runs, so namcap does not see that it needs them.
 depends=(gcc-libs glibc hicolor-icon-theme libxcb libxkbcommon libxkbcommon-x11 polkit ttf-dejavu
          vulkan-driver vulkan-icd-loader wayland)
-makedepends=(cargo clang cmake)
+makedepends=(cargo clang cmake fontconfig freetype2)
 optdepends=('org.freedesktop.secrets: remember the vault on this device'
             'xdg-desktop-portal-impl: choose files, and follow the theme of the desktop')
 # C code that is optimized while linking cannot be linked with Rust.
