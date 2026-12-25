@@ -167,8 +167,10 @@ where
     RUNTIME.spawn(async move {
         let _guard = guard;
         tokio::select! {
-            result = work => { let _ = events.send(Event::Ended(result)).await; }
+            // Output can keep the work busy for a while each time, so stopping comes first.
+            biased;
             () = wanted.stopped() => {}
+            result = work => { let _ = events.send(Event::Ended(result)).await; }
         }
     });
     running
