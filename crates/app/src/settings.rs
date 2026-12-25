@@ -111,7 +111,14 @@ impl Settings {
 
     /// Keeps the size of a window that is about to close.
     pub fn remember_window(window: &Window, cx: &mut App) {
-        let (bounds, maximized) = match window.window_bounds() {
+        // Wayland opens a window at this size without its shadow, the others with it. Keeping
+        // the wrong one would make the window a little larger or smaller at each start.
+        let bounds = if cx.compositor_name() == "Wayland" {
+            window.inner_window_bounds()
+        } else {
+            window.window_bounds()
+        };
+        let (bounds, maximized) = match bounds {
             WindowBounds::Windowed(bounds) => (bounds, false),
             WindowBounds::Maximized(bounds) | WindowBounds::Fullscreen(bounds) => (bounds, true),
         };
