@@ -8,6 +8,10 @@ use plainshell_vault::{Contents, Host};
 
 use Side::{Local, Remote};
 
+/// The size of a file that takes much longer to copy than it takes to notice that copying was
+/// cancelled, even on a busy computer.
+const LONG: usize = 20_000_000;
+
 async fn opened(cx: &TestAppContext, server: &TestServer) -> (Harness, Host) {
     let (host, saved) = known(server, "web", "hunter2");
     let contents = Contents {
@@ -130,7 +134,7 @@ async fn several_are_copied_one_after_another(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 async fn cancelling_leaves_nothing_and_goes_on(cx: &mut TestAppContext) {
     let server = TestServer::password("hunter2");
-    server.disk().file("a.bin", vec![7; 1_000_000]);
+    server.disk().file("a.bin", vec![7; LONG]);
     server.disk().file("b.bin", "b");
     server.disk().file("c.bin", "c");
     server.disk().hold_after(500_000);
@@ -156,14 +160,14 @@ async fn cancelling_leaves_nothing_and_goes_on(cx: &mut TestAppContext) {
     // It can still be copied after all.
     click_transfer(&mut h, 0, "retry-copy");
     wait_transfers(&mut h, &["a.bin: Done", "b.bin: Cancelled", "c.bin: Done"]);
-    assert_eq!(fs::read(home.join("a.bin")).unwrap().len(), 1_000_000);
+    assert_eq!(fs::read(home.join("a.bin")).unwrap().len(), LONG);
 }
 
 #[gpui_kit::test]
 async fn a_cancelled_upload_is_not_shown_as_a_hidden_file(cx: &mut TestAppContext) {
     let server = TestServer::password("hunter2");
     let (mut h, _) = opened(cx, &server).await;
-    mine(&mut h, &[("a.bin", &[7; 1_000_000])]);
+    mine(&mut h, &[("a.bin", &[7; LONG])]);
     server.disk().hold_after(500_000);
     h.click_row(Local, "a.bin", 2);
     wait_running(&mut h, &server);
@@ -336,7 +340,7 @@ async fn a_lost_connection_can_be_picked_up_again(cx: &mut TestAppContext) {
 async fn closing_the_tab_while_copying_asks_first(cx: &mut TestAppContext) {
     let server = TestServer::password("hunter2");
     let (mut h, _) = opened(cx, &server).await;
-    mine(&mut h, &[("a.bin", &[7; 1_000_000])]);
+    mine(&mut h, &[("a.bin", &[7; LONG])]);
     server.disk().hold_after(500_000);
     h.click_row(Local, "a.bin", 2);
     wait_running(&mut h, &server);
@@ -363,7 +367,7 @@ async fn closing_the_tab_while_copying_asks_first(cx: &mut TestAppContext) {
 async fn closing_the_window_cleans_up_first(cx: &mut TestAppContext) {
     let server = TestServer::password("hunter2");
     let (mut h, _) = opened(cx, &server).await;
-    mine(&mut h, &[("a.bin", &[7; 1_000_000])]);
+    mine(&mut h, &[("a.bin", &[7; LONG])]);
     server.disk().hold_after(500_000);
     h.click_row(Local, "a.bin", 2);
     wait_running(&mut h, &server);

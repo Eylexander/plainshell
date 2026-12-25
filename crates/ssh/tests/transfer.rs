@@ -15,6 +15,10 @@ use plainshell_ssh::{
 };
 use support::{Rules, TestServer, sftp::Node, wait_until};
 
+/// The size of a file that takes much longer to copy than it takes to notice that copying was
+/// cancelled, even on a busy computer.
+const LONG: usize = 20_000_000;
+
 struct Setup {
     c: Client,
     dir: tempfile::TempDir,
@@ -219,8 +223,8 @@ fn halfway(s: &Setup, files: &Files, copy: Copy) -> Transfer {
 fn cancelling_leaves_nothing_behind() {
     let s = setup();
     let disk = s.c.server.disk();
-    fs::write(s.local("up"), pattern(1_000_000)).unwrap();
-    disk.file("down", pattern(1_000_000));
+    fs::write(s.local("up"), pattern(LONG)).unwrap();
+    disk.file("down", pattern(LONG));
     for copy in [s.up("up"), s.down("down")] {
         drop(halfway(&s, &s.c.files, copy));
         disk.release();
@@ -236,7 +240,7 @@ fn cancelling_leaves_nothing_behind() {
 fn cancelling_by_disconnecting_cleans_up_first() {
     let s = setup();
     let disk = s.c.server.disk();
-    fs::write(s.local("up"), pattern(1_000_000)).unwrap();
+    fs::write(s.local("up"), pattern(LONG)).unwrap();
     let (files, _events) = connect(s.c.server.port).unwrap();
     let transfer = halfway(&s, &files, s.up("up"));
     drop((transfer, files));
@@ -250,7 +254,7 @@ fn being_idle_includes_cleaning_up() {
     let s = setup();
     let disk = s.c.server.disk();
     wait(s.c.files.idle());
-    fs::write(s.local("up"), pattern(1_000_000)).unwrap();
+    fs::write(s.local("up"), pattern(LONG)).unwrap();
     let transfer = halfway(&s, &s.c.files, s.up("up"));
     assert!(!disk.paths().is_empty());
     drop(transfer);
