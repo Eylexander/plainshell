@@ -41,6 +41,8 @@ The package is not in the repositories of Arch, so `pacman -Syu` does not update
 
 Once a day, the app asks GitHub whether there is a newer version. If there is one, **Update to** with its number appears above **Lock** in the menu. Choose it, and the app downloads the update, installs it and opens again. If that would end connections or lose changes, it asks first. On Linux, the system asks for your password. Your vault is not touched.
 
+To save a step, switch on **Download updates by itself** in **Settings**. The app then downloads a new version as soon as it finds one, and the entry in the menu says **Restart to update**. Choose it when it suits you. Closing the app and opening it yourself does not install the update, but the download is kept.
+
 To look at any time, or to stop the app from looking by itself, open **Settings** and go to **Updates**.
 
 A copy from the `.zip` file cannot replace itself. There, the same entry opens the download page.
@@ -222,6 +224,7 @@ Choose **Settings** in the menu on the left to change:
 - **Remember on this device**, and your master password.
 - **[Sync](#sync)** with your other computers.
 - **Look for updates** once a day, or **Check now**.
+- **Download updates by itself**, so that only a restart is left. It is off at first.
 
 **Lock**, at the bottom of the menu, closes all connections and asks for the master password again.
 
@@ -272,7 +275,7 @@ Everything you save is in one folder:
 |---|---|
 | `plainshell.vault` | Your servers, passwords, keys and snippets, encrypted with your master password |
 | `plainshell.vault.bak` | The vault as it was before the last change |
-| `settings.json` | Theme, text size, window, and whether to look for updates, not encrypted |
+| `settings.json` | Theme, text size, window, and what to do about updates, not encrypted |
 
 **To make a backup,** copy `plainshell.vault` somewhere safe. **To move to another computer,** use [sync](#sync), or install the app there and put `plainshell.vault` in the same folder before you open it. Do not copy a vault that syncs, because the server would take both computers for the same one.
 

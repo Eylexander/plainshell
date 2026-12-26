@@ -411,6 +411,26 @@ impl SettingsPage {
                         cx,
                     )),
             )
+            .child(
+                div()
+                    .v_flex()
+                    .gap_1()
+                    .child(
+                        Switch::new("download-updates")
+                            .label("Download updates by itself")
+                            .checked(Settings::get(cx).download_updates)
+                            .disabled(!Settings::get(cx).updates)
+                            .on_change(|on: &bool, window, cx| {
+                                let on = *on;
+                                Settings::change_in(window, cx, |s| s.download_updates = on);
+                                Updates::of(cx).update(cx, |updates, cx| updates.download_now(cx));
+                            }),
+                    )
+                    .child(ui::hint(
+                        "Then you only have to restart the app to update it.",
+                        cx,
+                    )),
+            )
             .child(row);
         section("Updates", card)
     }

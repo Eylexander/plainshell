@@ -41,6 +41,8 @@ pub struct Settings {
     pub system_bar: bool,
     /// Whether to look for newer versions by itself.
     pub updates: bool,
+    /// Whether to download those by itself too.
+    pub download_updates: bool,
     /// When this version was last known to be the newest, in seconds since 1970.
     pub checked: u64,
 }
@@ -54,6 +56,7 @@ impl Default for Settings {
             maximized: false,
             system_bar: true,
             updates: true,
+            download_updates: false,
             checked: 0,
         }
     }
@@ -99,6 +102,11 @@ impl Settings {
             let text = format!("Your settings could not be saved: {error}");
             window.push_notification(text, cx);
         }
+    }
+
+    /// Whether newer versions are downloaded as soon as one is found.
+    pub fn gets_updates(&self) -> bool {
+        self.updates && self.download_updates
     }
 
     /// Who draws the title bar. A desktop that cannot do it leaves it to the app.
@@ -194,6 +202,7 @@ fn read(path: &Path) -> Settings {
         maximized: field(&saved, "maximized").unwrap_or(usual.maximized),
         system_bar: field(&saved, "system_bar").unwrap_or(usual.system_bar),
         updates: field(&saved, "updates").unwrap_or(usual.updates),
+        download_updates: field(&saved, "download_updates").unwrap_or(usual.download_updates),
         checked: field(&saved, "checked").unwrap_or(usual.checked),
     };
     settings.limit();
@@ -265,6 +274,7 @@ mod tests {
             maximized: true,
             system_bar: false,
             updates: false,
+            download_updates: true,
             checked: 1_800_000_000,
         };
         write(&path, &settings).unwrap();

@@ -141,6 +141,8 @@ impl Source {
         }
         // Someone could offer an old version again, with its real signature, to bring back a flaw.
         if description.version <= self.current {
+            // What is there was for this version or an older one.
+            self.clean();
             return Ok(None);
         }
         let package = self.package.map(Package::name);
@@ -150,16 +152,20 @@ impl Source {
         }))
     }
 
-    /// Downloads the file for this copy and checks it. `progress` gets a percentage.
+    /// Downloads the file for this copy and checks it, unless it is there already. `progress` gets
+    /// a percentage.
     pub fn get(&self, release: &Release, progress: &dyn Fn(u8)) -> Result<PathBuf, Error> {
         let Some(wanted) = &release.file else {
             return Err(Error::Install("there is no file for this system".into()));
         };
-        let path = format!("download/v{}/{}", release.version, wanted.name);
-        let mut body = self.ask(&path)?.into_body().into_reader();
+        let path = self.folder.join(&wanted.name);
+        if fs::read(&path).is_ok_and(|file| wanted.is(file.len() as u64, Sha256::digest(&file))) {
+            return Ok(path);
+        }
+        let address = format!("download/v{}/{}", release.version, wanted.name);
+        let mut body = self.ask(&address)?.into_body().into_reader();
         self.clean();
         fs::create_dir_all(&self.folder)?;
-        let path = self.folder.join(&wanted.name);
         let result = wanted.save(&mut body, &path, progress);
         if result.is_err() {
             self.clean();
@@ -244,11 +250,16 @@ impl Download {
             }
         }
         file.sync_all()?;
-        let sum: String = sum.finalize().iter().map(|b| format!("{b:02x}")).collect();
-        if done != self.size || !sum.eq_ignore_ascii_case(&self.sha256) {
+        if !self.is(done, sum.finalize()) {
             return Err(Error::Damaged);
         }
         Ok(())
+    }
+
+    /// Whether a file with this size and this sum is the promised one.
+    fn is(&self, size: u64, sum: impl AsRef<[u8]>) -> bool {
+        let sum: String = sum.as_ref().iter().map(|b| format!("{b:02x}")).collect();
+        size == self.size && sum.eq_ignore_ascii_case(&self.sha256)
     }
 }
 

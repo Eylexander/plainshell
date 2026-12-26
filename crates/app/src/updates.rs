@@ -3,7 +3,7 @@
 use std::{
     path::{Path, PathBuf},
     sync::Arc,
-    time::{Duration, SystemTime, UNIX_EPOCH},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
 use async_channel::{Receiver, Sender};
@@ -13,7 +13,7 @@ use plainshell_update::{Error, Release, Source};
 use crate::{background::in_background, settings::Settings};
 
 const HOUR: Duration = Duration::from_secs(60 * 60);
-const DAY: u64 = 24 * 60 * 60;
+const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 
 /// Where newer versions come from, or a stand-in for tests. All but the last one may block.
 pub trait Updater: Send + Sync {
@@ -63,6 +63,8 @@ pub struct Updates {
     updater: Arc<dyn Updater>,
     check: Check,
     release: Option<(Release, Stage)>,
+    /// When it last began to download without being asked.
+    tried: Option<Instant>,
 }
 
 enum Check {
@@ -73,7 +75,7 @@ enum Check {
 }
 
 enum Stage {
-    /// With the file, if it was downloaded but the user did not allow to install it.
+    /// With the file, if it was downloaded but not installed yet.
     Found(Option<PathBuf>),
     Getting(u8),
     Installing,
@@ -83,6 +85,8 @@ enum Stage {
 /// What the background work reports.
 enum Step {
     Got(u8),
+    /// Installing it is up to the user.
+    Downloaded(PathBuf),
     Installing,
     Done(PathBuf, Result<(), Error>),
     Failed(Error),
@@ -108,6 +112,7 @@ impl Updates {
             updater,
             check: Check::Never,
             release: None,
+            tried: None,
         });
         cx.set_global(Shared(updates));
     }
@@ -124,10 +129,12 @@ impl Updates {
                 cx.update(|cx| {
                     let settings = Settings::get(cx);
                     // A clock that went backwards must not stop this for good.
-                    let is_due = now().abs_diff(settings.checked) >= DAY;
+                    let is_due = now().abs_diff(settings.checked) >= DAY.as_secs();
                     if settings.updates && is_due {
                         updates.update(cx, |updates, cx| updates.look(true, cx));
                     }
+                    // If that failed the last time.
+                    updates.update(cx, |updates, cx| updates.download(cx));
                 });
                 cx.background_executor().timer(HOUR).await;
             }
@@ -158,6 +165,7 @@ impl Updates {
                 this.check = match answer {
                     Ok(Some(release)) => {
                         this.release = Some((release, Stage::Found(None)));
+                        this.download(cx);
                         Check::Never
                     }
                     Ok(None) => {
@@ -174,6 +182,40 @@ impl Updates {
         .detach();
     }
 
+    /// Downloads the newer version, if the user wants that to happen by itself. After a problem it
+    /// waits for a day, because downloads are large.
+    fn download(&mut self, cx: &mut Context<Self>) {
+        let now = cx.background_executor().now();
+        let rests = self.tried.is_some_and(|at| now - at < DAY);
+        if rests || !Settings::get(cx).gets_updates() {
+            return;
+        }
+        let Some((release, stage @ Stage::Found(None))) = &mut self.release else {
+            return;
+        };
+        if !release.can_install() {
+            return;
+        }
+        self.tried = Some(now);
+        *stage = Stage::Getting(0);
+        cx.notify();
+        let (updater, release) = (self.updater.clone(), release.clone());
+        let steps = in_background(move |steps| {
+            let _ = steps.send_blocking(match get(&*updater, &release, &steps) {
+                Ok(file) => Step::Downloaded(file),
+                Err(error) => Step::Failed(error),
+            });
+        });
+        // Nobody asked for it, so nobody hears of a problem.
+        self.follow(steps, cx);
+    }
+
+    /// The user has just switched downloading on.
+    pub fn download_now(&mut self, cx: &mut Context<Self>) {
+        self.tried = None;
+        self.download(cx);
+    }
+
     /// Does whatever is next for the newer version.
     pub fn go_on(&mut self, cx: &mut Context<Self>) -> Next {
         let Some((release, stage)) = &mut self.release else {
@@ -187,10 +229,22 @@ impl Updates {
             Stage::Getting(_) | Stage::Installing => return Next::Nothing,
             Stage::Installed(_) => return Next::Restart,
         };
-        *stage = Stage::Getting(0);
+        *stage = match file {
+            Some(_) => Stage::Installing,
+            None => Stage::Getting(0),
+        };
         cx.notify();
         let (updater, release) = (self.updater.clone(), release.clone());
         let steps = in_background(move |steps| get_and_install(&*updater, &release, file, &steps));
+        Next::Wait(self.follow(steps, cx))
+    }
+
+    /// Shows how far the background work is, and returns what came of an installation.
+    fn follow(
+        &self,
+        steps: Receiver<Step>,
+        cx: &mut Context<Self>,
+    ) -> Receiver<Result<(), Option<SharedString>>> {
         let (tell, told) = async_channel::bounded(1);
         cx.spawn(async move |this, cx| {
             while let Ok(step) = steps.recv().await {
@@ -202,7 +256,7 @@ impl Updates {
             }
         })
         .detach();
-        Next::Wait(told)
+        told
     }
 
     fn arrived(
@@ -215,6 +269,7 @@ impl Updates {
         let result;
         (*stage, result) = match step {
             Step::Got(percent) => (Stage::Getting(percent), None),
+            Step::Downloaded(file) => (Stage::Found(Some(file)), None),
             Step::Installing => (Stage::Installing, None),
             Step::Done(file, Ok(())) => (Stage::Installed(file), Some(Ok(()))),
             Step::Done(file, Err(Error::Declined)) => (Stage::Found(Some(file)), Some(Err(None))),
@@ -242,10 +297,10 @@ impl Updates {
     pub fn label(&self) -> Option<SharedString> {
         let (release, stage) = self.release.as_ref()?;
         Some(match stage {
-            Stage::Found(_) => format!("Update to {}", release.version).into(),
-            Stage::Getting(percent) => format!("Updating\u{2026} {percent}%").into(),
+            Stage::Found(None) => format!("Update to {}", release.version).into(),
+            Stage::Getting(percent) => format!("Downloading\u{2026} {percent}%").into(),
             Stage::Installing => "Installing\u{2026}".into(),
-            Stage::Installed(_) => "Restart to update".into(),
+            Stage::Found(Some(_)) | Stage::Installed(_) => "Restart to update".into(),
         })
     }
 
@@ -258,8 +313,12 @@ impl Updates {
 
     /// What came of looking for a newer version.
     pub fn status(&self) -> Option<SharedString> {
-        if let Some((release, _)) = &self.release {
-            return Some(format!("Version {} is available.", release.version).into());
+        if let Some((release, stage)) = &self.release {
+            let state = match stage {
+                Stage::Found(Some(_)) | Stage::Installed(_) => "ready",
+                _ => "available",
+            };
+            return Some(format!("Version {} is {state}.", release.version).into());
         }
         match &self.check {
             Check::Never => None,
@@ -268,6 +327,12 @@ impl Updates {
             Check::Failed(text) => Some(text.clone()),
         }
     }
+}
+
+fn get(updater: &dyn Updater, release: &Release, steps: &Sender<Step>) -> Result<PathBuf, Error> {
+    updater.get(release, &|percent| {
+        let _ = steps.send_blocking(Step::Got(percent));
+    })
 }
 
 fn get_and_install(
@@ -281,7 +346,7 @@ fn get_and_install(
     };
     let file = match file {
         Some(file) => file,
-        None => match updater.get(release, &|percent| tell(Step::Got(percent))) {
+        None => match get(updater, release, steps) {
             Ok(file) => file,
             Err(error) => return tell(Step::Failed(error)),
         },

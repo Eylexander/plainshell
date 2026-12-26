@@ -1,5 +1,9 @@
 # Changes
 
+## Next
+
+- Settings can let the app download updates by itself. Then you only have to restart it.
+
 ## 0.4.0
 
 - Sync: use the same servers, passwords, keys and snippets on several computers, with changes from all of them put together. It is optional, and without it the app works as before.

@@ -24,8 +24,11 @@ fn main() {
     application().with_assets(Icons).run(move |cx| {
         let folder = path.parent().expect("the vault is in a folder");
         let updates = Source::new(folder.join("update"));
-        updates.clean();
-        plainshell::init(folder, Arc::new(updates), cx);
+        plainshell::init(folder, Arc::new(updates.clone()), cx);
+        // A download that still waits for a restart is not needed twice.
+        if !Settings::get(cx).gets_updates() {
+            updates.clean();
+        }
         // While developing, there is always a newer version.
         if !cfg!(debug_assertions) {
             Updates::watch(cx);

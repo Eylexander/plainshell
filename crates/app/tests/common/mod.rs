@@ -5,7 +5,11 @@ use std::{
     path::{Path, PathBuf},
     process::Command,
     rc::Rc,
-    sync::{Arc, Mutex, mpsc},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering::Relaxed},
+        mpsc,
+    },
     time::{Duration, Instant},
 };
 
@@ -64,6 +68,8 @@ pub struct Releases {
     pub newest: Mutex<Option<(&'static str, bool)>>,
     /// Downloads end at once without this. Otherwise it says how far they are.
     pub steps: Mutex<Option<mpsc::Receiver<u8>>>,
+    /// Whether downloads fail.
+    pub cut_off: AtomicBool,
     /// What goes wrong the next time something is installed.
     pub problem: Mutex<Option<Error>>,
     pub log: Mutex<Vec<&'static str>>,
@@ -97,6 +103,9 @@ impl Updater for Releases {
         self.note("get");
         if let Some(steps) = self.steps.lock().unwrap().take() {
             steps.iter().for_each(progress);
+        }
+        if self.cut_off.load(Relaxed) {
+            return Err(Error::Connection("no cable".into()));
         }
         Ok("update".into())
     }

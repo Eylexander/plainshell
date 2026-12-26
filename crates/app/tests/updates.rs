@@ -1,7 +1,7 @@
 mod common;
 
 use std::{
-    sync::mpsc,
+    sync::{atomic::Ordering::Relaxed, mpsc},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
@@ -84,9 +84,9 @@ async fn an_update_installs_and_restarts(cx: &mut TestAppContext) {
     *h.releases.steps.lock().unwrap() = Some(steps);
     find(&mut h);
     h.click("update");
-    wait_label(&mut h, "update", "Updating\u{2026} 0%");
+    wait_label(&mut h, "update", "Downloading\u{2026} 0%");
     step.send(42).unwrap();
-    wait_label(&mut h, "update", "Updating\u{2026} 42%");
+    wait_label(&mut h, "update", "Downloading\u{2026} 42%");
     // Not twice.
     h.click("update");
     linger(&mut h);
@@ -171,22 +171,23 @@ async fn an_update_that_is_not_allowed_or_fails(cx: &mut TestAppContext) {
     let mut h = open(cx, Some(("0.3.0", true))).await;
     find(&mut h);
     let notes = |h: &mut Harness| h.ui(|window, cx| window.notifications(cx).len());
-    let try_with = |h: &mut Harness, problem, log: &[&str]| {
+    let try_with = |h: &mut Harness, problem, log: &[&str], then| {
         *h.releases.problem.lock().unwrap() = Some(problem);
         h.releases.log.lock().unwrap().clear();
         h.click("update");
         let releases = h.releases.clone();
         h.wait_until("the end", |_| releases.log() == log);
-        wait_label(h, "update", "Update to 0.3.0");
+        wait_label(h, "update", then);
         assert!(h.is_open());
     };
     // Closing the system's question needs no comment, and keeps the download.
-    try_with(&mut h, Error::Declined, &["get", "install"]);
+    let (again, restart) = ("Update to 0.3.0", "Restart to update");
+    try_with(&mut h, Error::Declined, &["get", "install"], restart);
     assert_eq!(notes(&mut h), 0);
-    try_with(&mut h, Error::Install("full".into()), &["install"]);
+    try_with(&mut h, Error::Install("full".into()), &["install"], again);
     h.settle();
     assert_eq!(notes(&mut h), 1);
-    try_with(&mut h, Error::Declined, &["get", "install"]);
+    try_with(&mut h, Error::Declined, &["get", "install"], restart);
     h.click("update");
     h.wait_closed();
 }
@@ -200,7 +201,7 @@ async fn a_locked_app_does_not_restart(cx: &mut TestAppContext) {
     find(&mut h);
     h.click("update");
     step.send(10).unwrap();
-    wait_label(&mut h, "update", "Updating\u{2026} 10%");
+    wait_label(&mut h, "update", "Downloading\u{2026} 10%");
     h.click("lock");
     h.wait_shown("gate-submit");
     drop(step);
@@ -261,6 +262,80 @@ async fn looking_once_a_day(cx: &mut TestAppContext) {
     checked(&mut h, |s| s.checked = 0);
     h.pass(HOUR);
     count(&mut h, 4);
+}
+
+#[gpui_kit::test]
+async fn an_update_can_download_by_itself(cx: &mut TestAppContext) {
+    let mut h = open(cx, Some(("0.3.0", true))).await;
+    checked(&mut h, |s| s.download_updates = true);
+    h.ui(|_, cx| Updates::watch(cx));
+    wait_label(&mut h, "update", "Restart to update");
+    linger(&mut h);
+    // On Linux, installing asks for a password, so that waits for the user.
+    assert_eq!(h.releases.log(), ["check", "get"]);
+    assert!(h.is_open());
+    h.page("settings");
+    let status = h.label("update-status");
+    assert_eq!(status.as_deref(), Some("Version 0.3.0 is ready."));
+    // Once is enough.
+    h.pass(HOUR * 48);
+    linger(&mut h);
+    assert_eq!(h.releases.log(), ["check", "get"]);
+
+    h.click("update");
+    h.wait_closed();
+    assert_eq!(h.releases.log(), ["check", "get", "install", "restart"]);
+}
+
+#[gpui_kit::test]
+async fn a_download_by_itself_can_fail(cx: &mut TestAppContext) {
+    let mut h = open(cx, Some(("0.3.0", true))).await;
+    checked(&mut h, |s| s.download_updates = true);
+    h.releases.cut_off.store(true, Relaxed);
+    h.ui(|_, cx| Updates::watch(cx));
+    let releases = h.releases.clone();
+    h.wait_until("a download", |_| releases.log() == ["check", "get"]);
+    wait_label(&mut h, "update", "Update to 0.3.0");
+    // Nobody asked for it, so nobody is told.
+    assert_eq!(h.ui(|window, cx| window.notifications(cx).len()), 0);
+
+    // It tries again, but not at once.
+    h.releases.cut_off.store(false, Relaxed);
+    h.pass(HOUR);
+    linger(&mut h);
+    assert_eq!(h.releases.log(), ["check", "get"]);
+    h.pass(HOUR * 24);
+    wait_label(&mut h, "update", "Restart to update");
+    assert_eq!(h.releases.log(), ["check", "get", "get"]);
+}
+
+#[gpui_kit::test]
+async fn a_copy_that_cannot_replace_itself_downloads_nothing(cx: &mut TestAppContext) {
+    let mut h = open(cx, Some(("0.3.0", false))).await;
+    checked(&mut h, |s| s.download_updates = true);
+    h.ui(|_, cx| Updates::watch(cx));
+    wait_label(&mut h, "update", "Update to 0.3.0");
+    linger(&mut h);
+    assert_eq!(h.releases.log(), ["check"]);
+}
+
+#[gpui_kit::test]
+async fn downloading_can_be_switched_on(cx: &mut TestAppContext) {
+    let mut h = open(cx, Some(("0.3.0", true))).await;
+    find(&mut h);
+    linger(&mut h);
+    assert_eq!(h.releases.log(), ["check"], "off from the start");
+    // An app that does not look has nothing to download.
+    h.click("updates");
+    h.click("download-updates");
+    linger(&mut h);
+    assert!(!h.ui(|_, cx| Settings::get(cx).download_updates));
+    h.click("updates");
+    // It starts with the one that is known already.
+    h.click("download-updates");
+    assert!(h.ui(|_, cx| Settings::get(cx).download_updates));
+    wait_label(&mut h, "update", "Restart to update");
+    assert_eq!(h.releases.log(), ["check", "get"]);
 }
 
 #[gpui_kit::test]

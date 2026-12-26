@@ -178,11 +178,36 @@ fn an_update_is_found_and_fetched() {
     assert!(counted.is_sorted());
     assert_eq!(counted.last(), Some(&100));
 
-    // Again, over the one that is there.
-    setup.source.get(&release, &|_| ()).unwrap();
     setup.source.clean();
     assert!(!setup.source.folder.exists());
     setup.source.clean();
+}
+
+#[test]
+fn a_file_is_fetched_only_once() {
+    let setup = Setup::new();
+    let release = setup.found();
+    let get = || setup.source.get(&release, &|_| ()).unwrap();
+    let fetched = || {
+        let asked = setup.asked.lock().unwrap();
+        asked.iter().filter(|a| a.contains("app.msi")).count()
+    };
+    let file = get();
+    assert_eq!((get(), fetched()), (file.clone(), 1));
+    // One that is damaged or cut off is of no use.
+    let changed = [&FILE[1..], b"!"].concat();
+    for (at, there) in [&changed[..], &FILE[1..], b""].into_iter().enumerate() {
+        fs::write(&file, there).unwrap();
+        get();
+        assert_eq!(
+            (fs::read(&file).unwrap(), fetched()),
+            (FILE.to_vec(), at + 2)
+        );
+    }
+    // Once it is installed, nobody needs it any more.
+    setup.publish("0.2.0", "app.msi");
+    assert!(setup.source.check().unwrap().is_none());
+    assert!(setup.left().is_empty());
 }
 
 #[test]
