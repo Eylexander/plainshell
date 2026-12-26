@@ -171,7 +171,7 @@ impl Vault {
 - `Outgoing` adds its `version` to the end of `lineage` and cuts that to `LINEAGE`.
 - `join` replaces the backup, as `apply` does, by sharing that code. If the vault already has a base for the same server and account, it merges with it.
 
-- [ ] Write failing tests. A helper `Cloud { data, version }` stands in for the server and refuses an `after` that is not its `version`:
+- [x] Write failing tests. A helper `Cloud { data, version }` stands in for the server and refuses an `after` that is not its `version`:
   - `two_computers_agree`: A creates, B signs in, each adds a host, both sync twice: the same contents, then `outgoing()` is `None` on both
   - `a_lost_answer_does_no_harm`: A's upload arrives but `sent` is never called; the next round gives no duplicate, and then `outgoing()` is `None`
   - `a_change_during_an_upload_is_not_forgotten`: `update` between `outgoing` and `sent`: `outgoing()` is `Some` again
@@ -180,10 +180,10 @@ impl Vault {
   - `a_newer_app_is_not_overwritten`: `format: 2` gives `NewerVersion`, and nothing is saved
   - `turning_off_keeps_everything`: `stop_sync` leaves the hosts, and `link()` is `None`
   - `the_file_shows_nothing`: neither host names, passwords, computer names nor the token appear in the vault file or in `Outgoing::data`
-- [ ] The tests fail
-- [ ] Implement
-- [ ] `cargo test -p plainshell-vault` passes
-- [ ] Commit: "Let a vault sync with an encrypted copy"
+- [x] The tests fail
+- [x] Implement
+- [x] `cargo test -p plainshell-vault` passes
+- [x] Commit: "Let a vault sync with an encrypted copy"
 
 ### Task 4: Server and client
 **Files:** create `crates/sync/{Cargo.toml,src/lib.rs,src/protocol.rs}`, `crates/server/{Cargo.toml,src/lib.rs,src/main.rs,src/api.rs,src/store.rs}`, `crates/server/tests/server.rs`; modify `Cargo.toml`

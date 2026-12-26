@@ -2,13 +2,16 @@ use std::{
     fs::{self, File, OpenOptions, TryLockError},
     io::{self, Write},
     path::{Path, PathBuf},
+    time::{SystemTime, UNIX_EPOCH},
 };
 
+use serde::Serialize;
 use zeroize::Zeroizing;
 
 use crate::{
     Contents, Secret,
     crypto::{self, DataKey, KdfSettings, Prefix, Proof},
+    sync::merge,
 };
 
 pub const MIN_PASSWORD_CHARS: usize = 8;
@@ -32,10 +35,7 @@ pub enum VaultError {
     NotFound,
     #[error("Use at least {MIN_PASSWORD_CHARS} characters.")]
     WeakPassword,
-    #[error(
-        "Sync needs a master password of at least {MIN_SYNC_PASSWORD_CHARS} characters. Change it \
-         first."
-    )]
+    #[error("Sync needs a master password of at least {MIN_SYNC_PASSWORD_CHARS} characters.")]
     ShortForSync,
     #[error("The vault could not be read or saved: {0}")]
     Io(#[from] io::Error),
@@ -45,9 +45,11 @@ pub enum VaultError {
 #[derive(Debug)]
 pub struct Vault {
     path: PathBuf,
-    prefix: Prefix,
-    key: DataKey,
-    contents: Contents,
+    pub(crate) prefix: Prefix,
+    pub(crate) key: DataKey,
+    pub(crate) contents: Contents,
+    /// Gives the milliseconds since 1970.
+    pub(crate) clock: fn() -> u64,
     /// Held so that no other copy of the app can write the same vault.
     pub(crate) _lock: Lock,
 }
@@ -74,6 +76,19 @@ impl Vault {
         settings: KdfSettings,
     ) -> Result<Self, VaultError> {
         check_strength(password)?;
+        let key = DataKey::generate()?;
+        // The slow part comes last, but is not worth doing in vain.
+        Self::create_new(path, Contents::default(), || {
+            Ok((crypto::wrap(password, settings, &key)?.0, key))
+        })
+    }
+
+    /// Writes a new file, unless there is one.
+    pub(crate) fn create_new(
+        path: &Path,
+        contents: Contents,
+        keys: impl FnOnce() -> Result<(Prefix, DataKey), VaultError>,
+    ) -> Result<Self, VaultError> {
         if let Some(folder) = path.parent() {
             fs::create_dir_all(folder)?;
         }
@@ -81,12 +96,13 @@ impl Vault {
         if path.try_exists()? {
             return Err(VaultError::AlreadyExists);
         }
-        let key = DataKey::generate()?;
+        let (prefix, key) = keys()?;
         let vault = Self {
             path: path.into(),
-            prefix: crypto::wrap(password, settings, &key)?.0,
+            prefix,
             key,
-            contents: Contents::default(),
+            contents,
+            clock: now,
             _lock: lock,
         };
         vault.save()?;
@@ -122,6 +138,7 @@ impl Vault {
             prefix,
             key,
             contents,
+            clock: now,
             _lock: lock,
         })
     }
@@ -138,29 +155,56 @@ impl Vault {
     pub fn update<R>(&mut self, change: impl FnOnce(&mut Contents) -> R) -> Result<R, VaultError> {
         let before = self.contents.clone();
         let result = change(&mut self.contents);
-        if let Err(error) = self.save() {
-            self.contents = before;
-            return Err(error);
+        if let Some(mut sync) = self.contents.sync.take() {
+            merge::stamp(&mut sync.changed, &before, &self.contents, (self.clock)());
+            self.contents.sync = Some(sync);
         }
+        self.save_or_restore(before)?;
         Ok(result)
+    }
+
+    /// Replaces everything, without counting that as changes made here.
+    pub(crate) fn replace(&mut self, contents: Contents) -> Result<(), VaultError> {
+        let before = std::mem::replace(&mut self.contents, contents);
+        self.save_or_restore(before)
+    }
+
+    fn save_or_restore(&mut self, before: Contents) -> Result<(), VaultError> {
+        let result = self.save();
+        if result.is_err() {
+            self.contents = before;
+        }
+        result
     }
 
     /// Starts changing the master password. The slow part needs no vault, so it can run on
     /// another thread.
     pub fn password_change(&self) -> PasswordChange {
-        PasswordChange(self.prefix)
+        PasswordChange {
+            prefix: self.prefix,
+            syncs: self.contents.sync.is_some(),
+        }
     }
 
     /// Finishes changing the master password. Also replaces the data key, so nothing derived from
     /// the old password opens later saves. A remembered key stops working and must be stored
     /// again.
     pub fn apply(&mut self, new: &NewPassword) -> Result<(), VaultError> {
+        self.replace_all(new.prefix, new.key.clone(), self.contents.clone())
+    }
+
+    /// Replaces the contents and what protects them.
+    pub(crate) fn replace_all(
+        &mut self,
+        prefix: Prefix,
+        key: DataKey,
+        contents: Contents,
+    ) -> Result<(), VaultError> {
         let before = (
-            self.prefix,
-            std::mem::replace(&mut self.key, new.key.clone()),
+            std::mem::replace(&mut self.prefix, prefix),
+            std::mem::replace(&mut self.key, key),
         );
-        self.prefix = new.prefix;
-        if let Err(error) = self.save() {
+        if let Err(error) = self.replace(contents) {
             (self.prefix, self.key) = before;
             return Err(error);
         }
@@ -200,12 +244,16 @@ impl Vault {
 
 /// See [`Vault::password_change`].
 #[derive(Clone)]
-pub struct PasswordChange(Prefix);
+pub struct PasswordChange {
+    prefix: Prefix,
+    /// Whether a sync server has a copy.
+    syncs: bool,
+}
 
 /// A password that was accepted, for [`Vault::apply`].
 pub struct NewPassword {
-    prefix: Prefix,
-    key: DataKey,
+    pub(crate) prefix: Prefix,
+    pub(crate) key: DataKey,
     old_proof: Proof,
     new_proof: Proof,
 }
@@ -224,11 +272,14 @@ impl NewPassword {
 impl PasswordChange {
     /// Checks both passwords. Slow on purpose.
     pub fn prepare(&self, current: &Secret, new: &Secret) -> Result<NewPassword, VaultError> {
-        let old = crypto::password_key(&self.0, current)?;
-        crypto::unwrap(&self.0, &old)?;
+        let old = crypto::password_key(&self.prefix, current)?;
+        crypto::unwrap(&self.prefix, &old)?;
         check_strength(new)?;
+        if self.syncs {
+            check_strength_for_sync(new)?;
+        }
         let key = DataKey::generate()?;
-        let (prefix, password_key) = crypto::wrap(new, KdfSettings::read(&self.0), &key)?;
+        let (prefix, password_key) = crypto::wrap(new, KdfSettings::read(&self.prefix), &key)?;
         Ok(NewPassword {
             prefix,
             key,
@@ -239,11 +290,9 @@ impl PasswordChange {
 
     /// Shows a sync server that the user knows the password. Slow on purpose.
     pub fn proof(&self, password: &Secret) -> Result<Proof, VaultError> {
-        let key = crypto::password_key(&self.0, password)?;
-        crypto::unwrap(&self.0, &key)?;
-        if password.expose().chars().count() < MIN_SYNC_PASSWORD_CHARS {
-            return Err(VaultError::ShortForSync);
-        }
+        let key = crypto::password_key(&self.prefix, password)?;
+        crypto::unwrap(&self.prefix, &key)?;
+        check_strength_for_sync(password)?;
         Ok(crypto::proof(&key))
     }
 }
@@ -253,6 +302,18 @@ fn check_strength(password: &Secret) -> Result<(), VaultError> {
         return Err(VaultError::WeakPassword);
     }
     Ok(())
+}
+
+fn check_strength_for_sync(password: &Secret) -> Result<(), VaultError> {
+    if password.expose().chars().count() < MIN_SYNC_PASSWORD_CHARS {
+        return Err(VaultError::ShortForSync);
+    }
+    Ok(())
+}
+
+fn now() -> u64 {
+    let since = SystemTime::now().duration_since(UNIX_EPOCH);
+    since.unwrap_or_default().as_millis() as u64
 }
 
 fn sibling(path: &Path, suffix: &str) -> PathBuf {
@@ -276,7 +337,7 @@ fn lock(path: &Path) -> Result<Lock, VaultError> {
 }
 
 /// Serialises into a buffer of the right size, because growing one would leave copies behind.
-fn to_json(contents: &Contents) -> Result<Zeroizing<Vec<u8>>, VaultError> {
+pub(crate) fn to_json(contents: &impl Serialize) -> Result<Zeroizing<Vec<u8>>, VaultError> {
     struct Count(usize);
     impl Write for Count {
         fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {

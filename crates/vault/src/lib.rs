@@ -18,7 +18,7 @@ pub use model::{
 };
 pub use search::{by_group, search, search_snippets};
 pub use secret::Secret;
-pub use sync::{SignIn, SyncError};
+pub use sync::{Account, Link, Outgoing, SignIn, SyncError, SyncState};
 
 #[cfg(test)]
 mod tests;

@@ -16,7 +16,7 @@ pub(crate) const LINEAGE: usize = 500;
 pub(crate) type Times = BTreeMap<String, u64>;
 
 /// What the computers of an account share. The server only gets it encrypted.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub(crate) struct Shared {
     pub format: u32,

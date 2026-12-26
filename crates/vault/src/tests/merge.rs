@@ -186,8 +186,8 @@ fn a_used_key_comes_back() {
     };
     for (here, there) in [(&deleted, &used), (&used, &deleted)] {
         let result = merged(Some(&base), here, there);
-        assert_eq!(result.keys, [key.clone()]);
-        assert_eq!(result.hosts, [web.clone()]);
+        assert_eq!(result.keys, base.keys);
+        assert_eq!(result.hosts, used.hosts);
     }
 }
 

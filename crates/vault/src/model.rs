@@ -3,7 +3,7 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::Secret;
+use crate::{Secret, SyncState};
 
 macro_rules! id {
     ($name:ident) => {
@@ -102,6 +102,9 @@ pub struct Contents {
     pub keys: Vec<StoredKey>,
     pub known_servers: Vec<KnownServer>,
     pub snippets: Vec<Snippet>,
+    /// How this vault is kept the same as those of other computers, if it is.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sync: Option<SyncState>,
 }
 
 impl Contents {
