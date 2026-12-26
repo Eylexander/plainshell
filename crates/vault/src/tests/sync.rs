@@ -278,6 +278,35 @@ fn a_change_during_an_upload_is_not_forgotten() {
 }
 
 #[test]
+fn the_backup_is_from_before_the_last_change_and_not_from_before_the_last_sync() {
+    let mut cloud = Cloud::default();
+    let (f, mut a) = first(&mut cloud);
+    let (_g, mut b) = second(&cloud);
+    // Only the name of the other computer is new.
+    cloud.sync(&mut b);
+    a.update(|c| c.hosts.clear()).unwrap();
+    assert_eq!(cloud.sync(&mut a), 1);
+    assert!(names(&a).is_empty());
+    drop(a);
+    fs::copy(f.sibling(".bak"), &f.path).unwrap();
+    assert_eq!(names(&f.open(PASSWORD).unwrap()), ["very-secret-host"]);
+}
+
+#[test]
+fn the_backup_is_also_from_before_a_change_that_came_from_elsewhere() {
+    let mut cloud = Cloud::default();
+    let (f, mut a) = first(&mut cloud);
+    let (_g, mut b) = second(&cloud);
+    b.update(|c| c.hosts.clear()).unwrap();
+    cloud.sync(&mut b);
+    cloud.sync(&mut a);
+    assert!(names(&a).is_empty());
+    drop(a);
+    fs::copy(f.sibling(".bak"), &f.path).unwrap();
+    assert_eq!(names(&f.open(PASSWORD).unwrap()), ["very-secret-host"]);
+}
+
+#[test]
 fn the_server_went_back_to_a_backup() {
     let mut cloud = Cloud::default();
     let (_f, mut a) = first(&mut cloud);

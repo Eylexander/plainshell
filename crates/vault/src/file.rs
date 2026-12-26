@@ -105,7 +105,7 @@ impl Vault {
             clock: now,
             _lock: lock,
         };
-        vault.save()?;
+        vault.save(true)?;
         Ok(vault)
     }
 
@@ -170,7 +170,8 @@ impl Vault {
     }
 
     fn save_or_restore(&mut self, before: Contents) -> Result<(), VaultError> {
-        let result = self.save();
+        // The backup is for undoing a change, so what only sync remembers does not replace it.
+        let result = self.save(!self.contents.has_same_items(&before));
         if result.is_err() {
             self.contents = before;
         }
@@ -216,7 +217,8 @@ impl Vault {
         Ok(())
     }
 
-    fn save(&self) -> Result<(), VaultError> {
+    /// `backup` is whether to keep the old file as the backup.
+    fn save(&self, backup: bool) -> Result<(), VaultError> {
         let plain = to_json(&self.contents)?;
         let file = crypto::seal(&self.prefix, &self.key, &plain)?;
         let temporary = sibling(&self.path, ".tmp");
@@ -229,7 +231,7 @@ impl Vault {
         out.sync_all()?;
         drop(out);
 
-        if self.path.try_exists()? {
+        if backup && self.path.try_exists()? {
             fs::copy(&self.path, sibling(&self.path, ".bak"))?;
         }
         fs::rename(&temporary, &self.path)?;

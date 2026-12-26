@@ -108,6 +108,19 @@ pub struct Contents {
 }
 
 impl Contents {
+    /// Whether everything but sync is the same.
+    pub(crate) fn has_same_items(&self, other: &Self) -> bool {
+        let Self {
+            hosts,
+            keys,
+            known_servers,
+            snippets,
+            sync: _,
+        } = self;
+        (hosts, keys) == (&other.hosts, &other.keys)
+            && (known_servers, snippets) == (&other.known_servers, &other.snippets)
+    }
+
     pub fn upsert_host(&mut self, host: Host) {
         match self.hosts.iter_mut().find(|h| h.id == host.id) {
             Some(existing) => *existing = host,
