@@ -13,7 +13,7 @@ use alacritty_terminal::{
     vte::ansi::Processor,
 };
 
-use crate::{Frame, Palette, Step, find::Find, frame};
+use crate::{Frame, Link, Palette, Step, find::Find, frame, links};
 
 const HISTORY_LINES: usize = 10_000;
 
@@ -223,6 +223,12 @@ impl Terminal {
     pub fn selected_text(&self) -> Option<String> {
         let text = self.engine.lock().selection_to_string()?;
         (!text.is_empty()).then_some(text)
+    }
+
+    /// The web address that is shown in a cell, or that a program gave to the text there.
+    pub fn link_at(&self, cell: Cell) -> Option<Link> {
+        let engine = self.engine.lock();
+        links::at(&engine, to_point(&engine, cell))
     }
 
     /// Finds text and scrolls to it. Capital letters in `query` make it match case.

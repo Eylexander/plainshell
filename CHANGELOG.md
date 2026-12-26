@@ -7,6 +7,7 @@
 - At the first start, you can sign in to sync instead of creating a new vault.
 - A tab shows what is running in it, such as `vim` or the folder you are in, and a bell when its program rang one. The command palette finds open tabs, and the taskbar shows the server in use.
 - Files and folders can be dragged from Explorer, Dolphin or another program onto the server's side of a files tab.
+- Ctrl+click opens a web address in a terminal, and shows first where it goes.
 - A replaced file on a server keeps its owner and its group, as far as the server allows.
 
 ## 0.3.0

@@ -60,6 +60,14 @@ pub struct Highlight {
     pub kind: HighlightKind,
 }
 
+/// Neighbouring cells in one row.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Area {
+    pub row: u16,
+    pub col: u16,
+    pub cells: u16,
+}
+
 /// Everything needed to draw the screen once.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Frame {
@@ -210,29 +218,33 @@ fn highlight(
     kind: HighlightKind,
     out: &mut Vec<Highlight>,
 ) {
+    out.extend(areas(engine, start, end).map(|area| Highlight {
+        row: area.row,
+        col: area.col,
+        cells: area.cells,
+        kind,
+    }));
+}
+
+/// What can be seen of the text between two points, row by row.
+pub(crate) fn areas(engine: &Engine, start: Point, end: Point) -> impl Iterator<Item = Area> {
     let offset = engine.grid().display_offset() as i32;
-    for row in 0..engine.screen_lines() as i32 {
+    let edge = engine.last_column();
+    (0..engine.screen_lines() as i32).filter_map(move |row| {
         let line = row - offset;
         if line < start.line.0 || line > end.line.0 {
-            continue;
+            return None;
         }
         let first = if line == start.line.0 {
             start.column
         } else {
             Column(0)
         };
-        let last = if line == end.line.0 {
-            end.column
-        } else {
-            engine.last_column()
-        };
-        if last >= first {
-            out.push(Highlight {
-                row: row as u16,
-                col: first.0 as u16,
-                cells: (last.0 - first.0 + 1) as u16,
-                kind,
-            });
-        }
-    }
+        let last = if line == end.line.0 { end.column } else { edge };
+        (last >= first).then(|| Area {
+            row: row as u16,
+            col: first.0 as u16,
+            cells: (last.0 - first.0 + 1) as u16,
+        })
+    })
 }

@@ -3,13 +3,13 @@
 use gpui_kit::{
     App, BorderStyle, Bounds, ContentMask, Corners, CursorStyle, DispatchPhase, Edges, Element,
     ElementId, ElementInputHandler, Entity, FocusHandle, Font, FontStyle, FontWeight,
-    GlobalElementId, Hitbox, HitboxBehavior, Hsla, InspectorElementId, LayoutId, MouseMoveEvent,
-    MouseUpEvent, Pixels, Point, SharedString, StrikethroughStyle, Style, TextAlign, TextRun,
-    UnderlineStyle, Window, fill, font, outline, point, px, quad, relative, rgb, size,
-    transparent_black,
+    GlobalElementId, Hitbox, HitboxBehavior, Hsla, InspectorElementId, LayoutId,
+    ModifiersChangedEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, SharedString,
+    StrikethroughStyle, Style, TextAlign, TextRun, UnderlineStyle, Window, fill, font, outline,
+    point, px, quad, relative, rgb, size, transparent_black,
 };
 use plainshell_terminal::{
-    Cell, Cursor, CursorShape, Frame, HighlightKind, Palette, Rgb, Run, Side, Size, Terminal,
+    Cell, Cursor, CursorShape, Frame, HighlightKind, Link, Palette, Rgb, Run, Side, Size, Terminal,
 };
 
 use super::{
@@ -166,9 +166,18 @@ impl Element for Grid {
         window: &mut Window,
         cx: &mut App,
     ) {
-        if !self.mouse_taken {
+        let link = self.pointed_link(hitbox, window, cx);
+        if link.is_some() {
+            window.set_cursor_style(CursorStyle::PointingHand, hitbox);
+        } else if !self.mouse_taken {
             window.set_cursor_style(CursorStyle::IBeam, hitbox);
         }
+        let (view, over) = (self.view.clone(), hitbox.clone());
+        window.on_modifiers_changed(move |_: &ModifiersChangedEvent, window, cx| {
+            if over.is_hovered(window) {
+                view.update(cx, |_, cx| cx.notify());
+            }
+        });
         let (view, hitbox) = (self.view.clone(), hitbox.clone());
         window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
             if phase == DispatchPhase::Bubble {
@@ -214,10 +223,20 @@ impl Element for Grid {
             self.paint_cursor(&frame, &palette, focused, cells, window, cx);
         }
         paint_position(&frame, &palette, cells, window);
+        if let Some((link, pointer)) = link {
+            paint_link(&link, pointer, &palette, cells, window, cx);
+        }
     }
 }
 
 impl Grid {
+    /// The link that a click would open now.
+    fn pointed_link(&self, hitbox: &Hitbox, window: &Window, cx: &App) -> Option<(Link, Cell)> {
+        let view = self.view.read(cx);
+        (hitbox.is_hovered(window) && view.seeks_links(window.modifiers(), cx))
+            .then(|| view.link_at(window.mouse_position()))?
+    }
+
     fn paint_cursor(
         &self,
         frame: &Frame,
@@ -423,6 +442,49 @@ fn paint_text(run: &Run, ink: Hsla, cells: &Cells, window: &mut Window, cx: &mut
     let origin = cells.at(run.row, run.col);
     // Fails only if the graphics device was lost, and then the next frame draws it again.
     let _ = line.paint(origin, cells.cell.height, TextAlign::Left, None, window, cx);
+}
+
+/// Underlines a link, and tells where it goes, because its text can say something else.
+fn paint_link(
+    link: &Link,
+    pointer: Cell,
+    palette: &Palette,
+    cells: &Cells,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    for area in &link.areas {
+        let area = cells.area(area.row, area.col, area.cells);
+        let line = point(area.left(), area.bottom() - px(1.));
+        let line = Bounds::new(line, size(area.size.width, px(1.)));
+        window.paint_quad(fill(line, color(palette.foreground)));
+    }
+    let Size { cols, rows } = cells.size();
+    let run = Run {
+        // Out of the way of the pointer.
+        row: if pointer.row + 1 < rows { rows - 1 } else { 0 },
+        col: 0,
+        cells: cols,
+        text: shortened(&link.address, cols.into()),
+        foreground: palette.background,
+        background: None,
+        style: Default::default(),
+        single: true,
+    };
+    let ink = color(run.foreground);
+    let line = shape(&run, ink, cells, window);
+    let behind = Bounds::new(cells.at(run.row, 0), size(line.width, cells.cell.height));
+    window.paint_quad(fill(behind, color(palette.foreground)));
+    paint_text(&run, ink, cells, window, cx);
+}
+
+/// The start of a text, which is what tells where an address goes.
+fn shortened(text: &str, length: usize) -> String {
+    if text.chars().count() <= length {
+        return text.to_owned();
+    }
+    let start = text.chars().take(length.saturating_sub(1));
+    start.chain(['\u{2026}']).collect()
 }
 
 /// Shows how far back in the history the view is, while it is not at the end.

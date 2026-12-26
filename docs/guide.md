@@ -132,7 +132,8 @@ You can split as often as there is room. Drag the line between two terminals to 
 - **Copy:** select text with the mouse, then press Ctrl+Shift+C. Ctrl+C goes to the program on the server and usually stops it.
 - **Paste:** press Ctrl+Shift+V. If that could run several commands at once, the app shows the text and asks first.
 - **Find:** press Ctrl+Shift+F.
-- **Select in programs that use the mouse,** such as `htop`: hold Shift while you select.
+- **Open a link:** hold Ctrl and click it. While you hold Ctrl over a link, the last line shows where it goes. A right click can also copy the address. Only web addresses open.
+- **Select in programs that use the mouse,** such as `htop`: hold Shift while you select. Links there need Ctrl+Shift.
 
 If the connection drops, the text stays on screen. Press Enter to connect again.
 
@@ -224,6 +225,7 @@ Everything can be done from the keyboard. Tab moves between buttons and fields, 
 | Command palette, for every server, open tab, snippet and action | Ctrl+Shift+P |
 | Copy, paste | Ctrl+Shift+C, Ctrl+Shift+V |
 | Find | Ctrl+Shift+F |
+| Open a link | Ctrl+click |
 | Split right, down | Ctrl+Shift+E, Ctrl+Shift+O |
 | Next, previous tab | Ctrl+Tab, Ctrl+Shift+Tab |
 | Close a tab, or one side of a split | Ctrl+Shift+W |

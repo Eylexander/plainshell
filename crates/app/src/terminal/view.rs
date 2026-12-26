@@ -18,7 +18,7 @@ use gpui_kit::{
     component::{
         ActiveTheme, StyledExt, Theme, WindowExt,
         dock::{BasePanel, Panel, PanelControl, PanelEvent},
-        menu::{ContextMenuExt, PopupMenu},
+        menu::{ContextMenuExt, PopupMenu, PopupMenuItem},
     },
     div,
     prelude::*,
@@ -440,9 +440,16 @@ impl TerminalView {
         if mouse_taken {
             return screen.into_any_element();
         }
-        let focus = self.focus.clone();
+        let (view, focus) = (cx.entity(), self.focus.clone());
         screen
-            .context_menu(move |entries, _, _| menu(entries, &focus))
+            .context_menu(move |entries, window, cx| {
+                let link = view.read(cx).link_at(window.mouse_position());
+                let entries = match link {
+                    Some((link, _)) => link_menu(entries, link.address),
+                    None => entries,
+                };
+                menu(entries, &focus)
+            })
             .into_any_element()
     }
 }
@@ -477,6 +484,17 @@ fn preview(text: &SharedString, cx: &App) -> AnyElement {
             preview.child(format!("and {more} more"))
         })
         .into_any_element()
+}
+
+/// What can be done with a link in a terminal.
+fn link_menu(entries: PopupMenu, address: String) -> PopupMenu {
+    let copied = address.clone();
+    entries
+        .item(PopupMenuItem::new("Open link").on_click(move |_, _, cx| cx.open_url(&address)))
+        .item(PopupMenuItem::new("Copy link").on_click(move |_, _, cx| {
+            cx.write_to_clipboard(ClipboardItem::new_string(copied.clone()));
+        }))
+        .separator()
 }
 
 /// What can be done with a terminal, for its menus.

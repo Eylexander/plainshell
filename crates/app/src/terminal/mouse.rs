@@ -5,7 +5,7 @@ use gpui_kit::{
     ScrollEvent, Window,
 };
 use plainshell_terminal::{
-    Cell, Mode, Scroll, SelectKind, Side,
+    Cell, Link, Mode, Scroll, SelectKind, Side,
     input::{self, Button, Modifiers, MouseAction, Wheel},
 };
 
@@ -26,6 +26,8 @@ pub(super) struct Mouse {
     pub held: Option<Held>,
     /// The last cell a program was told about, so that it hears of each only once.
     reported: Option<Cell>,
+    /// Whether the last move looked for a link, so that its mark goes away with the pointer.
+    sought: bool,
     /// Scrolling that has not added up to a whole line yet.
     unscrolled: f32,
 }
@@ -64,6 +66,21 @@ impl TerminalView {
         }
     }
 
+    /// Whether the keys that are held down turn the pointer to links.
+    pub(super) fn seeks_links(&self, held: gpui_kit::Modifiers, cx: &App) -> bool {
+        held.secondary(cx) && (held.shift || !self.program_has_mouse(cx))
+    }
+
+    /// The link under the pointer, and the cell that the pointer is in.
+    pub(super) fn link_at(&self, position: Point<Pixels>) -> Option<(Link, Cell)> {
+        let cells = self.mouse.cells?;
+        if !cells.bounds.contains(&position) {
+            return None;
+        }
+        let (cell, _) = cells.hit(position);
+        Some((self.terminal.link_at(cell)?, cell))
+    }
+
     pub(super) fn mouse_down(
         &mut self,
         event: &MouseDownEvent,
@@ -73,6 +90,13 @@ impl TerminalView {
         let Some((cell, side)) = self.cell_at(event.position) else {
             return;
         };
+        if event.button == MouseButton::Left
+            && self.seeks_links(event.modifiers, cx)
+            && let Some((link, _)) = self.link_at(event.position)
+        {
+            cx.open_url(&link.address);
+            return;
+        }
         if self.program_has_mouse(cx) && !event.modifiers.shift {
             if let Some(button) = button(event.button) {
                 self.mouse.held = Some(Held::Reported(button));
@@ -107,6 +131,11 @@ impl TerminalView {
         let Some((cell, side)) = self.cell_at(event.position) else {
             return;
         };
+        let seeks = inside && self.seeks_links(event.modifiers, cx);
+        if seeks || self.mouse.sought {
+            cx.notify();
+        }
+        self.mouse.sought = seeks;
         match self.mouse.held {
             Some(Held::Selecting) => {
                 if let Some(cells) = self.mouse.cells {
