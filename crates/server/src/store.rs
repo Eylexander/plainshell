@@ -31,12 +31,17 @@ const TABLES: &str = "
         seen INTEGER NOT NULL,
         PRIMARY KEY (account, id)
     ) STRICT;
+    CREATE TABLE invitations (code BLOB PRIMARY KEY NOT NULL, expires INTEGER NOT NULL) STRICT;
     CREATE TABLE server (secret BLOB NOT NULL) STRICT;
 ";
 /// How a new vault of the app starts, up to the salt: 64 MiB, 3 passes and 4 lanes for Argon2id.
 const USUAL_START: [u8; SALT_AT] = *b"TRVAULT\0\x01\0\0\0\0\0\x01\0\x03\0\0\0\x04\0\0\0";
 /// How exact the time is at which a computer was there last, in seconds.
 const SEEN_STEP: u64 = 60;
+/// How long an invitation can be used, in seconds.
+const INVITATION: u64 = 7 * 24 * 60 * 60;
+/// Without characters that look alike.
+const LETTERS: &[u8; 32] = b"abcdefghjkmnpqrstuvwxyz023456789";
 
 /// Something that was not done, and changed nothing.
 pub enum Failure {
@@ -61,13 +66,29 @@ type Answer<T> = Result<T, Failure>;
 /// Who asks: a computer and its account.
 #[derive(Clone)]
 pub struct Caller {
-    account: String,
+    pub account: String,
     device: Uuid,
 }
 
 pub struct Version<'a> {
     pub id: Uuid,
     pub data: &'a [u8],
+}
+
+/// What decides whether someone can have an account.
+pub enum Admission<'a> {
+    Open,
+    Invitation(&'a str),
+}
+
+/// What the owner of the server can see.
+pub struct Account {
+    pub name: String,
+    /// The size of the vault in bytes.
+    pub size: u64,
+    pub computers: u32,
+    /// When one of them was last there, in seconds since 1970.
+    pub seen: Option<u64>,
 }
 
 pub struct Store {
@@ -150,6 +171,8 @@ impl Store {
     /// Gives a token.
     pub fn create(
         &self,
+        admission: Admission,
+        most: u32,
         account: &str,
         proof: &str,
         device: Uuid,
@@ -157,6 +180,21 @@ impl Store {
     ) -> Answer<String> {
         check_data(first.data)?;
         self.change(|database| {
+            if let Admission::Invitation(code) = admission {
+                // It comes back if anything goes wrong after this.
+                let used = database.execute(
+                    "DELETE FROM invitations WHERE code = ?1 AND expires > ?2",
+                    params![hash(&plain(code)), (self.clock)() as i64],
+                )?;
+                if used == 0 {
+                    return Err(Refusal::NotInvited.into());
+                }
+            }
+            let accounts: u32 =
+                database.query_row("SELECT count(*) FROM accounts", [], |row| row.get(0))?;
+            if accounts >= most {
+                return Err(Refusal::SignUpClosed.into());
+            }
             let result = database.execute(
                 "INSERT INTO accounts VALUES (?1, ?2, ?3, ?4)",
                 params![account, hash(proof), first.id, first.data],
@@ -307,6 +345,66 @@ impl Store {
             Ok(())
         })
     }
+}
+
+/// For the owner of the server.
+impl Store {
+    /// Gives a code that someone can create an account with.
+    pub fn invite(&self) -> Result<String, Error> {
+        let letters = random()?.map(|byte| char::from(LETTERS[usize::from(byte % 32)]));
+        let groups: Vec<String> = letters[..20].chunks(5).map(String::from_iter).collect();
+        let code = groups.join("-");
+        let now = (self.clock)();
+        let database = self.database();
+        database.execute("DELETE FROM invitations WHERE expires <= ?1", [now as i64])?;
+        database.execute(
+            "INSERT INTO invitations VALUES (?1, ?2)",
+            params![hash(&plain(&code)), (now + INVITATION) as i64],
+        )?;
+        Ok(code)
+    }
+
+    pub fn accounts(&self) -> Result<Vec<Account>, Error> {
+        let database = self.database();
+        let mut query = database.prepare(
+            "SELECT name, length(data), count(id), max(seen) FROM accounts
+             LEFT JOIN devices ON account = name GROUP BY name ORDER BY name",
+        )?;
+        let accounts = query.query_map([], |row| {
+            Ok(Account {
+                name: row.get(0)?,
+                size: row.get::<_, i64>(1)? as u64,
+                computers: row.get(2)?,
+                seen: row.get::<_, Option<i64>>(3)?.map(|seen| seen as u64),
+            })
+        })?;
+        Ok(accounts.collect::<Result<_, _>>()?)
+    }
+
+    /// Deletes an account. Gives whether there was one.
+    pub fn remove(&self, account: &str) -> Result<bool, Error> {
+        let database = self.database();
+        Ok(database.execute("DELETE FROM accounts WHERE name = ?1", [account])? > 0)
+    }
+
+    /// Writes a complete copy of the database into a new file, also while the server runs.
+    pub fn backup(&self, file: &Path) -> Result<(), Error> {
+        // Made here, so that nobody else can read it at any time. SQLite accepts an empty file.
+        let mut options = fs::OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+        options.open(file)?;
+        self.database()
+            .execute("VACUUM INTO ?1", [file.to_string_lossy()])?;
+        Ok(())
+    }
+}
+
+/// An invitation without what people add or change when they copy it.
+fn plain(code: &str) -> String {
+    let letters = code.chars().filter(char::is_ascii_alphanumeric);
+    letters.map(|c| c.to_ascii_lowercase()).collect()
 }
 
 /// Whether this can be a vault, as far as anyone can tell from outside.

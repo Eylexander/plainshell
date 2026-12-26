@@ -1,12 +1,16 @@
 //! What can be asked over HTTP. See [`plainshell_sync::protocol`] for the messages.
 
-use std::{sync::Arc, time::Duration};
+use std::{
+    net::{IpAddr, SocketAddr},
+    sync::Arc,
+    time::Duration,
+};
 
 use axum::{
     Router,
     body::Body,
-    extract::{FromRequest, FromRequestParts, Path, Query, Request, State},
-    http::{HeaderValue, StatusCode, header, request::Parts},
+    extract::{ConnectInfo, FromRequest, FromRequestParts, Path, Query, Request, State},
+    http::{HeaderMap, HeaderValue, StatusCode, header, request::Parts},
     response::{IntoResponse, Response},
     routing::{delete, get, post},
 };
@@ -20,20 +24,30 @@ use uuid::Uuid;
 
 use crate::{
     Config, Store,
-    store::{Caller, Failure, Version},
+    limits::Limits,
+    store::{Admission, Caller, Failure, Version},
 };
 
 /// How long a request may take to arrive.
 const PATIENCE: Duration = Duration::from_secs(60);
+/// How long a message without a vault can be.
+const SMALL: usize = 4096;
 
 struct Shared {
     config: Config,
     store: Arc<Store>,
+    limits: Limits,
 }
 
 type Server = Arc<Shared>;
 
 pub fn routes(config: Config, store: Arc<Store>) -> Router {
+    let limits = Limits::new(config.clock.clone());
+    let shared = Shared {
+        config,
+        store,
+        limits,
+    };
     Router::new()
         .route("/v1/about", get(about))
         .route("/v1/start", post(start))
@@ -44,7 +58,7 @@ pub fn routes(config: Config, store: Arc<Store>) -> Router {
         .route("/v1/devices", get(devices))
         .route("/v1/devices/{id}", delete(sign_out))
         .route("/v1/account/delete", post(delete_account))
-        .with_state(Arc::new(Shared { config, store }))
+        .with_state(Arc::new(shared))
 }
 
 pub enum Problem {
@@ -111,17 +125,30 @@ impl<T: Serialize> IntoResponse for Json<T> {
 impl<T: DeserializeOwned> FromRequest<Server> for Json<T> {
     type Rejection = Problem;
 
-    async fn from_request(request: Request, server: &Server) -> Result<Self, Problem> {
-        // Base64 adds a third. The rest of a message is small.
-        let limit = server.config.vault_limit / 3 * 4 + 4096;
-        let reading = read(request.into_body(), limit);
-        let text = tokio::time::timeout(PATIENCE, reading)
-            .await
-            .map_err(|_| Problem::Late)??;
-        serde_json::from_slice(&text)
-            .map(Self)
-            .map_err(|_| Problem::Bad("This message makes no sense."))
+    async fn from_request(request: Request, _: &Server) -> Result<Self, Problem> {
+        parse(request, SMALL).await.map(Self)
     }
+}
+
+/// A message with a vault in it.
+struct WithVault<T>(T);
+
+impl<T: DeserializeOwned> FromRequest<Server> for WithVault<T> {
+    type Rejection = Problem;
+
+    async fn from_request(request: Request, server: &Server) -> Result<Self, Problem> {
+        // Base64 adds a third.
+        let limit = server.config.vault_limit.div_ceil(3) * 4 + SMALL;
+        parse(request, limit).await.map(Self)
+    }
+}
+
+async fn parse<T: DeserializeOwned>(request: Request, limit: usize) -> Result<T, Problem> {
+    let reading = read(request.into_body(), limit);
+    let text = tokio::time::timeout(PATIENCE, reading)
+        .await
+        .map_err(|_| Problem::Late)??;
+    serde_json::from_slice(&text).map_err(|_| Problem::Bad("This message makes no sense."))
 }
 
 /// Reads a message. Of one that is too long, a good part is read and thrown away, because most
@@ -161,6 +188,45 @@ impl FromRequestParts<Server> for Caller {
             .to_string();
         in_store(server, move |store| store.caller(&token)).await
     }
+}
+
+/// Where a request comes from.
+struct Visitor(IpAddr);
+
+impl FromRequestParts<Server> for Visitor {
+    type Rejection = Problem;
+
+    async fn from_request_parts(parts: &mut Parts, server: &Server) -> Result<Self, Problem> {
+        let ConnectInfo(from) = ConnectInfo::<SocketAddr>::from_request_parts(parts, server)
+            .await
+            .map_err(|error| Problem::Broken(error.to_string()))?;
+        let proxied = server.config.trust_proxy.then(|| forwarded(&parts.headers));
+        Ok(Self(proxied.flatten().unwrap_or(from.ip())))
+    }
+}
+
+/// The address that the proxy added. Those before it are only what the visitor claims.
+fn forwarded(headers: &HeaderMap) -> Option<IpAddr> {
+    let last = headers.get_all("x-forwarded-for").iter().next_back()?;
+    last.to_str().ok()?.rsplit(',').next()?.trim().parse().ok()
+}
+
+/// Does something that needs the password, unless this visitor guessed too often.
+async fn with_proof<T: Send + 'static>(
+    server: &Server,
+    visitor: Visitor,
+    account: String,
+    work: impl FnOnce(&Store) -> Result<T, Failure> + Send + 'static,
+) -> Result<T, Problem> {
+    let attempt = server
+        .limits
+        .guess(visitor.0, account)
+        .ok_or(Refusal::TooManyTries)?;
+    let result = in_store(server, work).await;
+    if !matches!(result, Err(Problem::Refused(Refusal::WrongProof))) {
+        server.limits.undo(attempt);
+    }
+    result
 }
 
 /// Runs away from the threads that answer, because the database blocks.
@@ -204,10 +270,11 @@ async fn start(
 
 async fn sign_in(
     State(server): State<Server>,
+    visitor: Visitor,
     Json(message): Json<SignIn>,
 ) -> Result<Json<SignedIn>, Problem> {
     let account = name(&message.account)?;
-    let (token, data) = in_store(&server, move |store| {
+    let (token, data) = with_proof(&server, visitor, account.clone(), move |store| {
         store.sign_in(&account, &message.proof, message.device)
     })
     .await?;
@@ -216,21 +283,33 @@ async fn sign_in(
 
 async fn create(
     State(server): State<Server>,
-    Json(message): Json<Create>,
+    visitor: Visitor,
+    WithVault(message): WithVault<Create>,
 ) -> Result<(StatusCode, Json<Created>), Problem> {
-    if server.config.sign_up != SignUp::Open {
+    let (sign_up, most) = (server.config.sign_up, server.config.max_accounts);
+    if sign_up == SignUp::Closed {
         return Err(Refusal::SignUpClosed.into());
     }
     let account = name(&message.account)?;
     check_size(&server, &message.data)?;
-    let token = in_store(&server, move |store| {
+    let attempt = server.limits.join(visitor.0).ok_or(Refusal::TooManyTries)?;
+    let result = in_store(&server, move |store| {
         let first = Version {
             id: message.version,
             data: &message.data,
         };
-        store.create(&account, &message.proof, message.device, first)
+        let admission = match sign_up {
+            SignUp::Open => Admission::Open,
+            _ => Admission::Invitation(message.invitation.as_deref().unwrap_or_default()),
+        };
+        let (proof, device) = (&message.proof, message.device);
+        store.create(admission, most, &account, proof, device, first)
     })
-    .await?;
+    .await;
+    if result.is_err() {
+        server.limits.undo(attempt);
+    }
+    let token = result?;
     Ok((StatusCode::CREATED, Json(Created { token })))
 }
 
@@ -249,7 +328,7 @@ async fn fetch(
 async fn put(
     State(server): State<Server>,
     caller: Caller,
-    Json(message): Json<Put>,
+    WithVault(message): WithVault<Put>,
 ) -> Result<StatusCode, Problem> {
     check_size(&server, &message.data)?;
     in_store(&server, move |store| {
@@ -265,11 +344,12 @@ async fn put(
 
 async fn change_password(
     State(server): State<Server>,
+    visitor: Visitor,
     caller: Caller,
-    Json(message): Json<Password>,
+    WithVault(message): WithVault<Password>,
 ) -> Result<StatusCode, Problem> {
     check_size(&server, &message.data)?;
-    in_store(&server, move |store| {
+    with_proof(&server, visitor, caller.account.clone(), move |store| {
         let new = Version {
             id: message.version,
             data: &message.data,
@@ -297,10 +377,11 @@ async fn sign_out(
 
 async fn delete_account(
     State(server): State<Server>,
+    visitor: Visitor,
     caller: Caller,
     Json(message): Json<Delete>,
 ) -> Result<StatusCode, Problem> {
-    in_store(&server, move |store| {
+    with_proof(&server, visitor, caller.account.clone(), move |store| {
         store.delete_account(&caller, &message.proof)
     })
     .await?;

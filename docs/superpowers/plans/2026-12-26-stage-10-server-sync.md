@@ -273,7 +273,7 @@ Limits, in memory, per address (IPv6: per /64), also for the proofs in `password
 
 A right proof does not reset them. The table holds at most 100 000 addresses and drops the oldest.
 
-- [ ] Write failing tests:
+- [x] Write failing tests:
   - `a_code_works_once`; `a_code_expires` after 7 days; without a code `NotInvited`; a name that is taken does not use up the code
   - `closed` refuses even a valid code; `open` needs none, stops at `max_accounts`, and at the sixth account from one address
   - `guessing_is_slowed_down`: the 11th try gives `TooManyTries`, even with the right proof; the same account from another address (with `trust_proxy`) still works
@@ -282,10 +282,10 @@ A right proof does not reset them. The table holds at most 100 000 addresses and
   - `rubbish`: data without the vault's first bytes, a name such as `../x`, and cut-off JSON give 422 or 400
   - `a_backup_can_be_used`: `backup` while the server runs, then start from that file
   - `a_wrong_setting_stops_the_start`: `SIGN_UP=opn` names the variable and the allowed values
-- [ ] The tests fail
-- [ ] Implement. Time comes from a `fn() -> SystemTime` in the store and the limits. Stop on Ctrl+C and SIGTERM, finishing open requests
-- [ ] The tests pass
-- [ ] Commit: "Limit who can sign up and how often one can guess"
+- [x] The tests fail
+- [x] Implement. Time comes from a `fn() -> SystemTime` in the store and the limits. Stop on Ctrl+C and SIGTERM, finishing open requests
+- [x] The tests pass
+- [x] Commit: "Limit who can sign up and how often one can guess"
 
 ### Task 6: Syncing in the app
 **Files:** create `crates/app/src/sync/mod.rs`, `crates/app/tests/sync.rs`; modify `crates/app/src/{lib,workspace,tabs,updates,device}.rs`, `crates/app/src/snippets/mod.rs`, `crates/app/tests/common/mod.rs`, `crates/app/Cargo.toml`
