@@ -1,6 +1,10 @@
 mod common;
 
-use common::{Harness, PASSWORD};
+use common::{
+    Harness, PASSWORD,
+    cloud::{ACCOUNT, Computer, SyncServer},
+    host, row,
+};
 use gpui_kit::{TestAppContext, test::TestWindowExt};
 use plainshell_vault::{Secret, Vault};
 
@@ -110,4 +114,88 @@ async fn outdated_remembered_key_falls_back_to_password(cx: &mut TestAppContext)
     h.ui(|window, cx| window.input(PASSWORD, cx));
     h.click("gate-submit");
     h.wait_for("new-host").await;
+}
+
+const ACCOUNT_PASSWORD: &str = "the password of the account";
+
+fn sign_in(h: &mut Harness, address: &str, password: &str) {
+    h.fill("sync-server", address);
+    h.fill("sync-account", ACCOUNT);
+    h.fill("sync-password", password);
+    h.click("sync-submit");
+}
+
+#[gpui_kit::test]
+async fn signing_in_at_the_first_start(cx: &mut TestAppContext) {
+    let server = SyncServer::open();
+    let web = host("web");
+    let mut other = Computer::first(server.client(), ACCOUNT_PASSWORD, &[&web]);
+    let mut h = Harness::start(cx, |_, _| ()).await;
+    h.click("gate-sync");
+    assert_eq!(h.label("gate").as_deref(), Some("Sign in to sync"));
+    assert!(!h.exists("sync-mode-create") && !h.exists("sync-invitation"));
+    assert_eq!(
+        h.ui(|window, _| window.find("sync-server").focused()),
+        Some(true)
+    );
+    h.click("gate-remember");
+    sign_in(&mut h, &server.address(), ACCOUNT_PASSWORD);
+    h.wait_shown("new-host");
+    assert!(h.exists(row(&web)));
+    assert!(h.store.0.lock().unwrap().is_some());
+
+    // It is a full member from the start.
+    h.wait_until("its name on the laptop", |_| {
+        other.sync();
+        other.vault.devices().values().any(|name| name == "desktop")
+    });
+
+    h.page("lock");
+    h.wait_for("gate-submit").await;
+    assert!(!h.exists("gate-sync"));
+    h.fill("gate-password", ACCOUNT_PASSWORD);
+    h.click("gate-submit");
+    h.wait_for("new-host").await;
+    assert!(h.exists(row(&web)));
+}
+
+#[gpui_kit::test]
+async fn a_wrong_password_creates_no_file(cx: &mut TestAppContext) {
+    let mut server = SyncServer::open();
+    let address = server.address();
+    let _other = Computer::first(server.client(), ACCOUNT_PASSWORD, &[]);
+    let mut h = Harness::start(cx, |_, _| ()).await;
+    h.click("gate-sync");
+    sign_in(&mut h, &address, PASSWORD);
+    h.wait_label(
+        "sync-password-error",
+        "The account or the password is not right.",
+    );
+    server.stop();
+    sign_in(&mut h, &address, ACCOUNT_PASSWORD);
+    h.wait_shown("sync-server-error");
+    assert!(!h.path.exists());
+
+    // Creating one still works.
+    h.click("gate-create");
+    assert_eq!(h.label("gate").as_deref(), Some("Create your vault"));
+    h.fill("gate-password", PASSWORD);
+    h.fill("gate-confirm", PASSWORD);
+    h.click("gate-submit");
+    h.wait_for("hosts-empty").await;
+}
+
+#[gpui_kit::test]
+async fn the_button_is_only_there_without_a_vault(cx: &mut TestAppContext) {
+    let mut h = Harness::start(cx, existing_vault).await;
+    assert!(h.exists("gate-submit"));
+    assert!(!h.exists("gate-sync"));
+}
+
+#[gpui_kit::test]
+async fn the_first_screens_fit_the_smallest_window(cx: &mut TestAppContext) {
+    let mut h = Harness::start(cx, |_, _| ()).await;
+    assert!(h.visible("gate-sync") && h.visible("gate-password"));
+    h.click("gate-sync");
+    assert!(h.visible("gate-create") && h.visible("sync-server"));
 }

@@ -4,8 +4,9 @@ use gpui_kit::{
     AnyElement, Context, Entity, EventEmitter, IntoElement, Render, SharedString, Subscription,
     Window,
     component::{
-        StyledExt,
+        Disableable, StyledExt,
         button::{Button, ButtonVariants},
+        checkbox::Checkbox,
         input::{Input, InputEvent, InputState},
         radio::{Radio, RadioGroup},
     },
@@ -57,6 +58,8 @@ pub(crate) struct SyncForm {
     account: Entity<InputState>,
     invitation: Entity<InputState>,
     password: Entity<InputState>,
+    /// Whether to open the vault without its password from now on. Only asked at the first start.
+    pub remember: Option<bool>,
     busy: bool,
     problem: Option<Problem>,
     _enter: [Subscription; 4],
@@ -90,10 +93,16 @@ impl SyncForm {
             account,
             invitation,
             password,
+            remember: None,
             busy: false,
             problem: None,
             _enter,
         }
+    }
+
+    /// Puts the keyboard in the first field.
+    pub fn focus(&self, window: &mut Window, cx: &mut Context<Self>) {
+        self.server.update(cx, |input, cx| input.focus(window, cx));
     }
 
     pub fn fail(&mut self, problem: Problem, window: &mut Window, cx: &mut Context<Self>) {
@@ -161,19 +170,21 @@ impl Render for SyncForm {
                 }))
         });
         let creates = self.mode == Mode::Create;
-        let hint = match (self.mode, self.modes.len()) {
-            (Mode::Create, _) => "The server stores your vault encrypted and cannot read it.",
-            // There is no vault yet.
-            (Mode::SignIn, 1) => "Use the account's master password. The server never sees it.",
-            (Mode::SignIn, _) => {
+        // At the first start, when there is no vault yet.
+        let only = self.modes.len() == 1;
+        let hint = match self.mode {
+            Mode::Create => "The server stores your vault encrypted and cannot read it.",
+            Mode::SignIn if only => "The server never sees your password.",
+            Mode::SignIn => {
                 "This vault and the one in your account are put together. From then on, the \
                  account's master password opens the vault on this computer."
             }
         };
-        let submit = match self.modes.len() {
-            1 => "Sign in",
-            _ => "Turn on sync",
-        };
+        let submit = Button::new("sync-submit")
+            .primary()
+            .label(if only { "Sign in" } else { "Turn on sync" })
+            .loading(self.busy)
+            .on_click(cx.listener(|this, _, _, cx| this.submit(cx)));
         div()
             .v_flex()
             .gap_4()
@@ -209,15 +220,21 @@ impl Render for SyncForm {
                 cx,
             ))
             .child(ui::hint(hint, cx))
-            .child(
-                div().flex().child(
-                    Button::new("sync-submit")
-                        .primary()
-                        .label(submit)
-                        .loading(self.busy)
-                        .on_click(cx.listener(|this, _, _, cx| this.submit(cx))),
-                ),
-            )
+            .children(self.remember.map(|remember| {
+                Checkbox::new("gate-remember")
+                    .label("Remember on this device")
+                    .checked(remember)
+                    .disabled(self.busy)
+                    .on_click(cx.listener(|this, checked, _, cx| {
+                        this.remember = Some(*checked);
+                        cx.notify();
+                    }))
+            }))
+            .child(if only {
+                submit.into_any_element()
+            } else {
+                div().flex().child(submit).into_any_element()
+            })
     }
 }
 
@@ -284,7 +301,7 @@ fn refused(error: Error) -> Problem {
     (field, error.to_string().into())
 }
 
-pub(super) fn broken(error: SyncError) -> Problem {
+pub(crate) fn broken(error: SyncError) -> Problem {
     let field = match error {
         SyncError::WrongPassword | SyncError::Vault(_) => Field::Password,
         SyncError::WeakServer | SyncError::Damaged | SyncError::NewerVersion => Field::Server,

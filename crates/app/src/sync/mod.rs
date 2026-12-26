@@ -2,7 +2,7 @@
 //! background; the vault stays with the window that has it open.
 
 mod account;
-mod form;
+pub(crate) mod form;
 mod section;
 
 use std::{rc::Rc, time::Duration};

@@ -398,14 +398,14 @@ IDs for tests: `sync-mode-create`, `sync-mode-sign-in`, `sync-server`, `sync-acc
 
 Below *Create vault* is the button *Sign in to sync instead* (`gate-sync`), and in the form *Create a new vault instead* (`gate-create`). *Remember on this device* works for both.
 
-- [ ] Write failing tests:
+- [x] Write failing tests:
   - `signing_in_at_the_first_start`: the hosts of the account are there, and locking and unlocking with its password works
   - `a_wrong_password_creates_no_file`, and neither does an unreachable server
   - `the_button_is_only_there_without_a_vault`
-- [ ] The tests fail
-- [ ] Implement
-- [ ] The tests pass
-- [ ] Commit: "Sign in to sync at the first start"
+- [x] The tests fail
+- [x] Implement
+- [x] The tests pass
+- [x] Commit: "Sign in to sync at the first start"
 
 ### Task 9: Running a server, and release 0.4.0
 **Files:** create `packaging/server/{Dockerfile,compose.yml,Caddyfile}`, `.dockerignore`, `docs/server.md`; modify `.github/workflows/{packages,release}.yml`, `packaging/README.md`, `README.md`, `SECURITY.md`, `docs/guide.md`, `CHANGELOG.md`, `Cargo.toml`, `Cargo.lock`

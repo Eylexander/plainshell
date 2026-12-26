@@ -1,9 +1,10 @@
-//! Creating a vault on first run, and unlocking it afterwards.
+//! Creating a vault on first run or getting it from an account, and unlocking it afterwards.
 
 use std::{path::PathBuf, rc::Rc};
 
 use gpui_kit::{
-    App, Context, Entity, IntoElement, Render, SharedString, Subscription, TestSupportExt, Window,
+    AnyElement, App, Context, Entity, IntoElement, Render, ScrollHandle, SharedString,
+    Subscription, TestSupportExt, Window,
     component::{
         ActiveTheme, Disableable, StyledExt,
         button::{Button, ButtonVariants},
@@ -14,9 +15,15 @@ use gpui_kit::{
     prelude::*,
     px,
 };
-use plainshell_vault::{MIN_PASSWORD_CHARS, Secret, Vault, VaultError};
+use plainshell_vault::{MIN_PASSWORD_CHARS, Secret, SyncError, Vault, VaultError};
+use uuid::Uuid;
 
-use crate::{device::Device, ui};
+use crate::{
+    background::ask,
+    device::Device,
+    sync::form::{Entries, Mode, SyncForm, broken, sign_in},
+    ui,
+};
 
 type Opened = dyn Fn(Vault, bool, &mut Window, &mut App);
 
@@ -28,9 +35,12 @@ pub struct Gate {
     create: bool,
     password: Entity<InputState>,
     confirm: Entity<InputState>,
+    /// Instead of the rest, for someone who has an account.
+    sync: Option<(Entity<SyncForm>, Subscription)>,
     remember: bool,
     busy: bool,
     error: Option<SharedString>,
+    scroll: ScrollHandle,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -62,8 +72,10 @@ impl Gate {
             opened: Rc::new(opened),
             password,
             confirm,
+            sync: None,
             busy: false,
             error: None,
+            scroll: ScrollHandle::new(),
             _subscriptions,
         }
     }
@@ -126,14 +138,71 @@ impl Gate {
             let _ = this.update_in(cx, |this, window, cx| {
                 this.busy = false;
                 match result {
-                    Ok(Some(vault)) => {
-                        let opened = this.opened.clone();
-                        let remember = this.remember;
-                        // Opening replaces this screen, which must not happen during its update.
-                        window.defer(cx, move |window, cx| opened(vault, remember, window, cx));
-                    }
+                    Ok(Some(vault)) => this.open(vault, window, cx),
                     Ok(None) => {}
                     Err(error) => this.fail(error.to_string(), window, cx),
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn open(&self, vault: Vault, window: &mut Window, cx: &mut Context<Self>) {
+        let (opened, remember) = (self.opened.clone(), self.remember);
+        // Opening replaces this screen, which must not happen during its update.
+        window.defer(cx, move |window, cx| opened(vault, remember, window, cx));
+    }
+
+    fn show_sync(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let form = cx.new(|cx| SyncForm::new(&[Mode::SignIn], window, cx));
+        form.update(cx, |form, cx| {
+            form.remember = Some(self.remember);
+            form.focus(window, cx);
+        });
+        let events = cx.subscribe_in(&form, window, |this, form, entries, window, cx| {
+            this.sign_in(form.clone(), entries.clone(), window, cx);
+        });
+        self.sync = Some((form, events));
+        cx.notify();
+    }
+
+    fn hide_sync(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.sync = None;
+        self.password
+            .update(cx, |input, cx| input.focus(window, cx));
+        cx.notify();
+    }
+
+    /// Creates the vault with what is in the account.
+    fn sign_in(
+        &mut self,
+        form: Entity<SyncForm>,
+        entries: Entries,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.busy = true;
+        cx.notify();
+        let (path, name) = (self.path.clone(), self.store.computer());
+        let work = ask(move || {
+            let (account, link) = sign_in(&entries, Uuid::new_v4())?;
+            Vault::create_from(&path, account, link, &name).map_err(broken)
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            let result = work
+                .await
+                .unwrap_or_else(|| Err(broken(SyncError::Damaged)));
+            let _ = this.update_in(cx, |this, window, cx| {
+                this.busy = false;
+                match result {
+                    Ok(vault) => {
+                        this.remember = form.read(cx).remember.unwrap_or_default();
+                        this.open(vault, window, cx);
+                    }
+                    Err(problem) => {
+                        form.update(cx, |form, cx| form.fail(problem, window, cx));
+                    }
                 }
                 cx.notify();
             });
@@ -154,8 +223,43 @@ impl Gate {
     }
 }
 
-impl Render for Gate {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+impl Gate {
+    /// The way from creating a vault to signing in, or back.
+    fn other_way(
+        &self,
+        id: &'static str,
+        label: &'static str,
+        go: fn(&mut Self, &mut Window, &mut Context<Self>),
+        cx: &Context<Self>,
+    ) -> Button {
+        Button::new(id)
+            .ghost()
+            .label(label)
+            .disabled(self.busy)
+            .on_click(cx.listener(move |this, _, window, cx| go(this, window, cx)))
+    }
+
+    fn sync_form(&self, form: &Entity<SyncForm>, cx: &Context<Self>) -> AnyElement {
+        let title = "Sign in to sync";
+        div()
+            .id("gate")
+            .test_support()
+            .aria_label(title)
+            .v_flex()
+            .w(px(340.))
+            .gap_4()
+            .child(div().text_xl().font_semibold().child(title))
+            .child(form.clone())
+            .child(self.other_way(
+                "gate-create",
+                "Create a new vault instead",
+                Self::hide_sync,
+                cx,
+            ))
+            .into_any_element()
+    }
+
+    fn password_form(&self, cx: &Context<Self>) -> AnyElement {
         let (title, action) = if self.create {
             ("Create your vault", "Create vault")
         } else {
@@ -163,7 +267,7 @@ impl Render for Gate {
         };
         let field = |id: &'static str, input| Input::new(input).id(id).disabled(self.busy);
 
-        let form = div()
+        div()
             .id("gate")
             .test_support()
             .aria_label(title)
@@ -216,15 +320,42 @@ impl Render for Gate {
                     .label(action)
                     .loading(self.busy)
                     .on_click(cx.listener(|this, _, window, cx| this.submit(window, cx))),
-            );
+            )
+            .when(self.create, |form| {
+                form.child(self.other_way(
+                    "gate-sync",
+                    "Sign in to sync instead",
+                    Self::show_sync,
+                    cx,
+                ))
+            })
+            .into_any_element()
+    }
+}
 
+impl Render for Gate {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let form = match &self.sync {
+            Some((form, _)) => self.sync_form(form, cx),
+            None => self.password_form(cx),
+        };
+        // Long messages may need more than the smallest window has.
         div()
+            .id("page")
+            .test_support()
             .size_full()
-            .flex()
-            .items_center()
-            .justify_center()
+            .overflow_y_scroll()
+            .track_scroll(&self.scroll)
             .bg(cx.theme().background)
             .text_color(cx.theme().foreground)
-            .child(form)
+            .child(
+                div()
+                    .min_h_full()
+                    .py_2()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(form),
+            )
     }
 }
