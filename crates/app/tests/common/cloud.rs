@@ -3,8 +3,9 @@
 use std::time::{Duration, Instant};
 
 use gpui_kit::TestAppContext;
-use plainshell_sync::Server;
-use plainshell_vault::{Contents, DataKey, Host, Link, Secret, SignIn, Vault};
+use plainshell_server::Store;
+use plainshell_sync::{Error, Server};
+use plainshell_vault::{DataKey, Host, Link, Secret, SignIn, Vault};
 use tempfile::TempDir;
 
 use super::{Harness, MemoryStore, PASSWORD};
@@ -24,6 +25,20 @@ pub struct Computer {
 }
 
 impl Computer {
+    /// Creates the account.
+    pub fn first(client: Server, password: &str, hosts: &[&Host]) -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        let password = Secret::new(password.into());
+        let mut vault = Vault::create(&dir.path().join("vault"), &password).unwrap();
+        vault.update(|c| c.hosts = cloned(hosts)).unwrap();
+        create(&client, &mut vault, &password, 2, "laptop");
+        Self {
+            vault,
+            client,
+            _dir: dir,
+        }
+    }
+
     /// Signs in to the account.
     pub fn new(client: Server, password: &str) -> Self {
         let dir = tempfile::tempdir().unwrap();
@@ -66,7 +81,12 @@ impl Computer {
         panic!("it never ends");
     }
 
-    pub fn change(&mut self, change: impl FnOnce(&mut Contents)) {
+    pub fn is_signed_out(&self) -> bool {
+        let have = self.vault.version().unwrap();
+        matches!(self.client.get(&self.token(), have), Err(Error::SignedOut))
+    }
+
+    pub fn change(&mut self, change: impl FnOnce(&mut plainshell_vault::Contents)) {
         self.vault.update(change).unwrap();
         self.sync();
     }
@@ -77,6 +97,19 @@ impl Computer {
         names.sort_unstable();
         names
     }
+}
+
+fn cloned(hosts: &[&Host]) -> Vec<Host> {
+    hosts.iter().map(|h| (*h).clone()).collect()
+}
+
+fn create(client: &Server, vault: &mut Vault, password: &Secret, device: u128, name: &str) {
+    let sent = vault.first_upload(id(device), name).unwrap();
+    let proof = vault.password_change().proof(password).unwrap();
+    let (proof, version) = (proof.expose(), sent.version);
+    let token = client.create(ACCOUNT, proof, id(device), None, version, &sent.data);
+    let link = link(client, device, token.unwrap());
+    vault.start_sync(link, sent).unwrap();
 }
 
 fn link(client: &Server, device: u128, token: String) -> Link {
@@ -93,20 +126,12 @@ impl Harness {
     pub async fn synced(cx: &TestAppContext, hosts: &[&Host]) -> (Self, SyncServer, Computer) {
         let server = SyncServer::open();
         let client = server.client();
-        let contents = Contents {
-            hosts: hosts.iter().map(|h| (*h).clone()).collect(),
-            ..Contents::default()
-        };
+        let hosts = cloned(hosts);
         let harness = Self::start(cx, |path, store: &MemoryStore| {
             let password = Secret::new(PASSWORD.into());
             let mut vault = Vault::create(path, &password).unwrap();
-            vault.update(|c| *c = contents).unwrap();
-            let sent = vault.first_upload(id(1), "desktop").unwrap();
-            let proof = vault.password_change().proof(&password).unwrap();
-            let (proof, version) = (proof.expose(), sent.version);
-            let token = client.create(ACCOUNT, proof, id(1), None, version, &sent.data);
-            let link = link(&client, 1, token.unwrap());
-            vault.start_sync(link, sent).unwrap();
+            vault.update(|c| c.hosts = hosts).unwrap();
+            create(&client, &mut vault, &password, 1, "desktop");
             let key: &DataKey = vault.data_key();
             store.store(key).unwrap();
         });
@@ -130,4 +155,17 @@ impl Harness {
             std::thread::sleep(Duration::from_millis(5));
         }
     }
+}
+
+/// How many accounts there are.
+pub fn accounts(server: &SyncServer) -> usize {
+    store(server).accounts().unwrap().len()
+}
+
+pub fn invite(server: &SyncServer) -> String {
+    store(server).invite().unwrap()
+}
+
+fn store(server: &SyncServer) -> Store {
+    Store::open(server.data(), server.config.clock.clone()).unwrap()
 }

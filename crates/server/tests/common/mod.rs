@@ -24,7 +24,6 @@ impl TestServer {
     pub fn with(change: impl FnOnce(&mut Config)) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let mut config = Config::new(dir.path().join("data"));
-        config.listen = "127.0.0.1:0".parse().unwrap();
         change(&mut config);
         let mut server = Self {
             runtime: Runtime::new().unwrap(),
@@ -32,15 +31,23 @@ impl TestServer {
             config,
             dir,
         };
-        server.start();
-        server
+        // Systems give out higher ports by themselves, also while this server is stopped. After a
+        // restart, everyone looks for it in the same place.
+        for _ in 0..100 {
+            let port = 20_000 + Uuid::new_v4().as_u128() % 10_000;
+            server.config.listen = format!("127.0.0.1:{port}").parse().unwrap();
+            let running = server.runtime.block_on(start(server.config.clone()));
+            if let Ok(running) = running {
+                server.running = Some(running);
+                return server;
+            }
+        }
+        panic!("no free port");
     }
 
     pub fn start(&mut self) {
-        let running = self.runtime.block_on(start(self.config.clone())).unwrap();
-        // After a restart, everyone looks for it in the same place.
-        self.config.listen = running.address;
-        self.running = Some(running);
+        let running = self.runtime.block_on(start(self.config.clone()));
+        self.running = Some(running.unwrap());
     }
 
     pub fn stop(&mut self) {

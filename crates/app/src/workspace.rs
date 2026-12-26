@@ -31,7 +31,7 @@ use crate::{
     settings::{NORMAL_TEXT, Settings},
     settings_page::{SettingsEvent, SettingsPage, step_text},
     snippets::SnippetForm,
-    sync::Sync,
+    sync::{Sync, SyncSection},
     tabs::{Kind, Tab, View},
     updates::{Next, Updates},
 };
@@ -542,7 +542,10 @@ impl Workspace {
     fn open_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let change = self.vault.password_change();
         let remembered = self.is_remembered();
-        let page = cx.new(|cx| SettingsPage::new(change, remembered, window, cx));
+        let (this, syncs) = (cx.entity(), self.vault.link().is_some());
+        let sync = cx.new(|cx| SyncSection::new(&this, syncs, window, cx));
+        let page = cx.new(|cx| SettingsPage::new(change, remembered, sync, window, cx));
+        self.load_computers(window, cx);
         let _events = cx.subscribe_in(&page, window, |this, page, event, window, cx| match event {
             SettingsEvent::Remember(on) => {
                 let result = if *on {
@@ -557,29 +560,13 @@ impl Workspace {
                 page.update(cx, |page, cx| page.set_remembered(remembered, cx));
             }
             SettingsEvent::Update => this.leave_for(Destination::Update, window, cx),
-            SettingsEvent::Password(new) => {
-                let remembered = this.is_remembered();
-                let result = this.vault.apply(new);
-                // The key that this device remembers has changed too.
-                if result.is_ok()
-                    && remembered
-                    && let Err(message) = this.device.store(this.vault.data_key())
-                {
-                    window.push_notification(message, cx);
-                }
-                let result = result.map(|()| this.vault.password_change());
-                let remembered = this.is_remembered();
-                page.update(cx, |page, cx| {
-                    page.set_remembered(remembered, cx);
-                    page.password_changed(result, window, cx);
-                });
-            }
+            SettingsEvent::Password(new) => this.change_password(new.clone(), window, cx),
         });
         self.page = Page::Settings { page, _events };
     }
 
     /// Whether this device opens the vault without the password.
-    fn is_remembered(&self) -> bool {
+    pub(crate) fn is_remembered(&self) -> bool {
         self.device.recall().as_ref() == Some(self.vault.data_key())
     }
 

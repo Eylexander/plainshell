@@ -1,5 +1,7 @@
 //! The page with settings. Everything applies at once, except a new master password.
 
+use std::rc::Rc;
+
 use gpui_kit::{
     AnyElement, App, Context, Div, Entity, EventEmitter, IntoElement, Render, Role, ScrollHandle,
     SharedString, Subscription, TestSupportExt, Window,
@@ -19,6 +21,7 @@ use plainshell_vault::{MIN_PASSWORD_CHARS, NewPassword, PasswordChange, Secret, 
 use crate::{
     NAME,
     settings::{Settings, TEXT_SIZES, ThemeChoice},
+    sync::SyncSection,
     terminal::{FONT, color},
     theme, ui,
     updates::Updates,
@@ -27,7 +30,7 @@ use crate::{
 pub enum SettingsEvent {
     /// Unlock without the password on this device, or stop doing so.
     Remember(bool),
-    Password(NewPassword),
+    Password(Rc<NewPassword>),
     /// Go on with the update.
     Update,
 }
@@ -35,6 +38,7 @@ pub enum SettingsEvent {
 pub struct SettingsPage {
     change: PasswordChange,
     remembered: bool,
+    sync: Entity<SyncSection>,
     current: Entity<InputState>,
     new: Entity<InputState>,
     repeat: Entity<InputState>,
@@ -65,6 +69,7 @@ impl SettingsPage {
     pub fn new(
         change: PasswordChange,
         remembered: bool,
+        sync: Entity<SyncSection>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -80,6 +85,7 @@ impl SettingsPage {
         Self {
             change,
             remembered,
+            sync,
             current,
             new,
             repeat,
@@ -97,23 +103,28 @@ impl SettingsPage {
         cx.notify();
     }
 
-    /// The vault has the new password, or could not be saved.
+    /// The vault has another password, or started or stopped syncing.
+    pub fn refresh(&mut self, change: PasswordChange, remembered: bool, cx: &mut Context<Self>) {
+        self.change = change;
+        self.set_remembered(remembered, cx);
+    }
+
+    /// The vault has the new password, or the reason why not.
     pub fn password_changed(
         &mut self,
-        result: Result<PasswordChange, VaultError>,
+        result: Result<(), SharedString>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         self.busy = false;
         match result {
-            Ok(change) => {
-                self.change = change;
+            Ok(()) => {
                 self.changed = true;
                 for input in [&self.current, &self.new, &self.repeat] {
                     input.update(cx, |input, cx| input.set_value("", window, cx));
                 }
             }
-            Err(error) => self.fail(Field::Repeat, error.to_string(), window, cx),
+            Err(text) => self.fail(Field::Repeat, text, window, cx),
         }
         cx.notify();
     }
@@ -145,15 +156,18 @@ impl SettingsPage {
             let result = work.await;
             let _ = this.update_in(cx, |this, window, cx| match result {
                 // The workspace answers with `password_changed`.
-                Ok(new) => cx.emit(SettingsEvent::Password(new)),
+                Ok(new) => cx.emit(SettingsEvent::Password(Rc::new(new))),
                 Err(error) => {
                     this.busy = false;
-                    let text = match error {
+                    let (field, text) = match error {
                         // The vault is open, so its file cannot be the problem.
-                        VaultError::WrongPassword => "That password is not right.".into(),
-                        error => error.to_string(),
+                        VaultError::WrongPassword => {
+                            (Field::Current, "That password is not right.".into())
+                        }
+                        VaultError::ShortForSync => (Field::New, error.to_string()),
+                        error => (Field::Current, error.to_string()),
                     };
-                    this.fail(Field::Current, text, window, cx);
+                    this.fail(field, text, window, cx);
                 }
             });
         })
@@ -432,7 +446,7 @@ pub fn step_text(by: i8, window: &mut Window, cx: &mut App) {
     });
 }
 
-fn card(cx: &App) -> Div {
+pub(crate) fn card(cx: &App) -> Div {
     div()
         .v_flex()
         .gap_4()
@@ -443,7 +457,7 @@ fn card(cx: &App) -> Div {
         .bg(theme::look(cx).card)
 }
 
-fn section(title: &'static str, card: Div) -> AnyElement {
+pub(crate) fn section(title: &'static str, card: Div) -> AnyElement {
     div()
         .v_flex()
         .gap_3()
@@ -461,6 +475,7 @@ impl Render for SettingsPage {
             .child(self.appearance(cx))
             .child(self.terminal(cx))
             .child(self.security(cx))
+            .child(self.sync.clone())
             .child(Self::updates(cx))
             .child(Self::about(cx));
         ui::plain_page(&self.scroll, page)

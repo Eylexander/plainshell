@@ -612,13 +612,17 @@ impl Harness {
 
     /// What is on disk, read after locking.
     pub async fn saved(&mut self) -> Contents {
+        self.saved_with(PASSWORD).await
+    }
+
+    pub async fn saved_with(&mut self, password: &str) -> Contents {
         self.page("lock");
         self.settle();
         if self.exists("ok") {
             self.click("ok");
         }
         self.wait_for("gate-submit").await;
-        let vault = Vault::open(&self.path, &Secret::new(PASSWORD.into())).unwrap();
+        let vault = Vault::open(&self.path, &Secret::new(password.into())).unwrap();
         vault.contents().clone()
     }
 }

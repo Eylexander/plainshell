@@ -1,18 +1,24 @@
 //! Keeps the vault the same as on the user's other computers. Only the network runs in the
 //! background; the vault stays with the window that has it open.
 
-use std::time::Duration;
+mod account;
+mod form;
+mod section;
+
+use std::{rc::Rc, time::Duration};
 
 use gpui_kit::component::WindowExt;
 use gpui_kit::{AsyncWindowContext, Context, SharedString, WeakEntity, Window};
 use jiff::Timestamp;
-use plainshell_sync::{Error, Server};
-use plainshell_vault::{Contents, SyncError, VaultError};
+use plainshell_sync::{Error, Server, protocol::Device};
+use plainshell_vault::{Contents, NewPassword, SyncError, VaultError};
 
 use crate::{
     background::ask,
     workspace::{Page, Workspace},
 };
+
+pub(crate) use section::SyncSection;
 
 /// How often to look for changes on other computers.
 const PAUSE: Duration = Duration::from_secs(5 * 60);
@@ -25,11 +31,14 @@ pub(crate) struct Sync {
     running: bool,
     /// Something changed during the round.
     again: bool,
+    /// Waits for the round to end.
+    password: Option<Rc<NewPassword>>,
+    /// The computers that the server knew last.
+    devices: Vec<Device>,
 }
 
 /// How the last round went.
 #[derive(Clone, Debug, Default)]
-#[expect(dead_code, reason = "the settings will show it")]
 pub(crate) enum SyncStatus {
     /// There was none yet.
     #[default]
@@ -46,6 +55,8 @@ pub(crate) enum SyncStatus {
 enum Trouble {
     /// The vault was locked, or belongs to another account by now.
     Gone,
+    /// The connection broke while the password changed, so the server has the old or the new one.
+    Unsure(String),
     Server(Error),
     Vault(SyncError),
 }
@@ -112,21 +123,23 @@ impl Workspace {
         cx.notify();
         cx.spawn_in(window, async move |this, cx| {
             let result = match Server::new(&address) {
-                Ok(server) => round(&this, server, token, cx).await,
+                Ok(server) => round(&this, &server, &token, cx).await,
                 Err(error) => Err(error.into()),
             };
-            let _ = this.update_in(cx, |this, window, cx| this.round_ended(result, window, cx));
+            let _ = this.update_in(cx, |this, window, cx| {
+                this.round_ended(&token, result, window, cx);
+            });
         })
         .detach();
     }
 
-    #[expect(dead_code, reason = "the settings will show it")]
     pub(crate) fn is_syncing(&self) -> bool {
         self.sync.running
     }
 
     fn round_ended(
         &mut self,
+        token: &str,
         result: Result<(), Trouble>,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -134,6 +147,8 @@ impl Workspace {
         self.sync.running = false;
         cx.notify();
         let again = std::mem::take(&mut self.sync.again);
+        // Signing out also ends rounds, but then nobody wants to hear about it.
+        let result = self.is_for(token).and(result);
         self.sync.status = match result {
             Ok(()) => SyncStatus::Done(Timestamp::now()),
             Err(Trouble::Gone) => SyncStatus::Waiting,
@@ -146,10 +161,20 @@ impl Workspace {
                 window.push_notification(error.to_string(), cx);
                 SyncStatus::NeedsUpdate
             }
+            Err(Trouble::Unsure(error)) => {
+                SyncStatus::Failed(Error::Connection(error).to_string().into())
+            }
             Err(Trouble::Server(error)) => SyncStatus::Failed(error.to_string().into()),
             Err(Trouble::Vault(error)) => SyncStatus::Failed(error.to_string().into()),
         };
-        if again {
+        if matches!(self.sync.status, SyncStatus::Done(_))
+            && matches!(self.page, Page::Settings { .. })
+        {
+            self.load_computers(window, cx);
+        }
+        if let Some(new) = self.sync.password.take() {
+            self.change_password(new, window, cx);
+        } else if again {
             self.sync_if_useful(window, cx);
         }
     }
@@ -176,19 +201,16 @@ impl Workspace {
 
 async fn round(
     this: &WeakEntity<Workspace>,
-    server: Server,
-    token: String,
+    server: &Server,
+    token: &str,
     cx: &mut AsyncWindowContext,
 ) -> Result<(), Trouble> {
     let mut conflicts = 0;
     loop {
-        let have = on(this, &token, cx, |this, _| Ok(this.vault.version()))?;
+        let have = on(this, token, cx, |this, _| Ok(this.vault.version()))?;
         let have = have.ok_or(Trouble::Gone)?;
-        let news = network(&server, &token, move |server, token| {
-            server.get(token, have)
-        })
-        .await?;
-        let mut sent = on(this, &token, cx, |this, cx| {
+        let news = network(server, token, move |server, token| server.get(token, have)).await?;
+        let mut sent = on(this, token, cx, |this, cx| {
             if let Some(data) = news
                 && this.vault.receive(&data)?
             {
@@ -201,7 +223,7 @@ async fn round(
             let Some(outgoing) = sent else {
                 return Ok(());
             };
-            let (outgoing, result) = network(&server, &token, move |server, token| {
+            let (outgoing, result) = network(server, token, move |server, token| {
                 let after = outgoing.after.unwrap_or_default();
                 let result = server.put(token, after, outgoing.version, &outgoing.data);
                 Ok((outgoing, result))
@@ -214,7 +236,7 @@ async fn round(
                 }
                 result => result?,
             }
-            sent = on(this, &token, cx, |this, _| {
+            sent = on(this, token, cx, |this, _| {
                 this.vault.sent(outgoing)?;
                 Ok(this.vault.outgoing()?)
             })?;

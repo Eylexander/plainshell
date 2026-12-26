@@ -376,7 +376,7 @@ IDs for tests: `sync-mode-create`, `sync-mode-sign-in`, `sync-server`, `sync-acc
 - Changing the master password while sync is on syncs first, then sends `outgoing_for`, then calls `apply` and `sent`. If the server cannot be reached, nothing changes: "The sync server could not be reached, so the password stays as it was." New passwords need 12 characters then.
 - Whenever the vault's key changes, a device that remembers it stores the new one, as `SettingsEvent::Password` does today.
 
-- [ ] Write failing tests:
+- [x] Write failing tests:
   - `creating_an_account` with a code; `signing_in_with_a_vault`: both vaults' hosts are there, and *Remember* still opens the vault after locking
   - each `plainshell_sync::Error` that a form can get shows next to its field: address, name, code, password
   - `a_short_master_password` shows the text from Task 1, in the Sync form, and next to *New password* when changing it while sync is on
@@ -386,10 +386,10 @@ IDs for tests: `sync-mode-create`, `sync-mode-sign-in`, `sync-server`, `sync-acc
   - `a_new_password_that_was_not_saved_here`: the server took it but `apply` failed; signing in again with the new one repairs it
   - `turning_off` and `deleting_the_account` keep the hosts
   - everything can be reached with Tab
-- [ ] The tests fail
-- [ ] Implement; look at it in light and dark, at the smallest window size
-- [ ] `cargo test -p plainshell` passes
-- [ ] Commit: "Turn sync on and off in the settings"
+- [x] The tests fail
+- [x] Implement; look at it in light and dark, at the smallest window size
+- [x] `cargo test -p plainshell` passes
+- [x] Commit: "Turn sync on and off in the settings"
 
 ### Task 8: Signing in at the first start
 **Files:** modify `crates/app/src/{gate,session}.rs`; test in `crates/app/tests/gate.rs`
