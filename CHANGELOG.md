@@ -1,6 +1,6 @@
 # Changes
 
-## Next
+## 0.5.0
 
 - Settings can let the app download updates by itself. Then you only have to choose **Restart to update**.
 - Tabs have the keys of a browser: Ctrl+T, Ctrl+W, Ctrl+Shift+T to bring back a closed one, and Ctrl+1 to Ctrl+9. They work in terminals too, and a setting gives them back to the server.
