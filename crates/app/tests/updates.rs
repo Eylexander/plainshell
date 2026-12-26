@@ -84,9 +84,9 @@ async fn an_update_installs_and_restarts(cx: &mut TestAppContext) {
     *h.releases.steps.lock().unwrap() = Some(steps);
     find(&mut h);
     h.click("update");
-    wait_label(&mut h, "update", "Downloading\u{2026} 0%");
+    wait_label(&mut h, "update", "Updating\u{2026} 0%");
     step.send(42).unwrap();
-    wait_label(&mut h, "update", "Downloading\u{2026} 42%");
+    wait_label(&mut h, "update", "Updating\u{2026} 42%");
     // Not twice.
     h.click("update");
     linger(&mut h);
@@ -201,7 +201,7 @@ async fn a_locked_app_does_not_restart(cx: &mut TestAppContext) {
     find(&mut h);
     h.click("update");
     step.send(10).unwrap();
-    wait_label(&mut h, "update", "Downloading\u{2026} 10%");
+    wait_label(&mut h, "update", "Updating\u{2026} 10%");
     h.click("lock");
     h.wait_shown("gate-submit");
     drop(step);

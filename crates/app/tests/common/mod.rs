@@ -745,6 +745,9 @@ pub fn private_key(passphrase: &str) -> String {
 pub mod shortcut {
     const MAC: bool = cfg!(target_os = "macos");
     pub const CLOSE: &str = if MAC { "cmd-w" } else { "ctrl-shift-w" };
+    pub const NEW_TAB: &str = if MAC { "cmd-t" } else { "ctrl-t" };
+    pub const CLOSE_TAB: &str = if MAC { "cmd-w" } else { "ctrl-w" };
+    pub const REOPEN: &str = if MAC { "cmd-shift-t" } else { "ctrl-shift-t" };
     pub const COPY: &str = if MAC { "cmd-c" } else { "ctrl-shift-c" };
     pub const PASTE: &str = if MAC { "cmd-v" } else { "ctrl-shift-v" };
     pub const FIND: &str = if MAC { "cmd-f" } else { "ctrl-shift-f" };

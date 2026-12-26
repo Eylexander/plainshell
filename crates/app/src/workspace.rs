@@ -19,7 +19,8 @@ use plainshell_vault::{Auth, Contents, Host, HostId, KeyId, Secret, SnippetId, V
 use crate::{
     NAME,
     actions::{
-        LargerText, NextTab, NormalText, Palette, PreviousTab, SmallerText, Snippets, WORKSPACE,
+        Home, LargerText, NewTab, NextTab, NormalText, Palette, PreviousTab, ReopenTab, SelectTab,
+        SmallerText, Snippets, WORKSPACE,
     },
     device::Device,
     host_form::{HostForm, HostFormEvent},
@@ -57,6 +58,8 @@ pub struct Workspace {
     pub(crate) tabs: Vec<Tab>,
     /// The place of the tab used last. New ones open after it.
     pub(crate) tab: usize,
+    /// What was closed, the last one at the end.
+    pub(crate) closed: Vec<(HostId, Kind)>,
     /// How far the tabs have been scrolled.
     pub(crate) strip: ScrollHandle,
     /// The first tab, and the items of the menu.
@@ -112,6 +115,8 @@ pub(crate) enum Destination {
     ShowTab(usize),
     /// Something that is open.
     Show(EntityId),
+    /// The tab that was closed last.
+    Reopen,
     NewHost,
     Host(HostId),
     Connect(HostId),
@@ -191,6 +196,7 @@ impl Workspace {
             page: Page::Hosts,
             tabs: vec![],
             tab: 0,
+            closed: vec![],
             strip: ScrollHandle::new(),
             home: cx.focus_handle().tab_stop(true),
             menu: std::array::from_fn(|_| cx.focus_handle().tab_stop(true)),
@@ -251,6 +257,7 @@ impl Workspace {
             Destination::Tabs => self.show_tab(self.tab, window, cx),
             Destination::ShowTab(at) => self.show_tab(at, window, cx),
             Destination::Show(id) => self.show_view(id, window, cx),
+            Destination::Reopen => self.reopen(window, cx),
             Destination::NewHost => self.open_form(None, window, cx),
             Destination::Host(id) => self.open_form(Some(id), window, cx),
             Destination::Connect(id) => {
@@ -736,6 +743,22 @@ impl Render for Workspace {
             }))
             .on_action(cx.listener(|this, _: &Snippets, window, cx| {
                 this.open_palette(Show::Snippets, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &NewTab, window, cx| {
+                this.open_palette(Show::NewTab, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &ReopenTab, window, cx| {
+                if this.has_closed() {
+                    this.leave_for(Destination::Reopen, window, cx);
+                }
+            }))
+            .on_action(cx.listener(|this, _: &Home, window, cx| {
+                this.leave_for(Destination::Hosts, window, cx);
+            }))
+            .on_action(cx.listener(|this, tab: &SelectTab, window, cx| {
+                if let Some(at) = this.numbered(tab.0) {
+                    this.leave_for(Destination::ShowTab(at), window, cx);
+                }
             }))
             .on_action(|_: &LargerText, window, cx| resize_text(1, window, cx))
             .on_action(|_: &SmallerText, window, cx| resize_text(-1, window, cx))

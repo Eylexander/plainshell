@@ -298,7 +298,7 @@ impl Updates {
         let (release, stage) = self.release.as_ref()?;
         Some(match stage {
             Stage::Found(None) => format!("Update to {}", release.version).into(),
-            Stage::Getting(percent) => format!("Downloading\u{2026} {percent}%").into(),
+            Stage::Getting(percent) => format!("Updating\u{2026} {percent}%").into(),
             Stage::Installing => "Installing\u{2026}".into(),
             Stage::Found(Some(_)) | Stage::Installed(_) => "Restart to update".into(),
         })

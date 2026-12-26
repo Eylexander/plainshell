@@ -23,7 +23,7 @@ use plainshell_vault::HostId;
 
 use crate::{
     NAME,
-    actions::Close,
+    actions::{Close, LAST_TAB},
     connection::{Mark, SessionEvent},
     files::FilesView,
     palette::Show,
@@ -219,6 +219,11 @@ impl Workspace {
     }
 
     /// What was used last in the tab that was used last.
+    /// The host that something open is connected to, if it is only one.
+    pub(crate) fn host_of(&self, id: EntityId) -> Option<HostId> {
+        self.sessions().find(|s| s.view.id() == id)?.host
+    }
+
     pub(crate) fn current_view(&self) -> Option<&View> {
         self.tabs.get(self.tab).map(Tab::view)
     }
@@ -556,6 +561,34 @@ impl Workspace {
         self.show_tab(to as usize, window, cx);
     }
 
+    /// The place of the tab with this number, if there is one.
+    pub(crate) fn numbered(&self, tab: usize) -> Option<usize> {
+        let last = self.tabs.len().checked_sub(1)?;
+        match tab {
+            LAST_TAB => Some(last),
+            tab => (tab <= last).then_some(tab),
+        }
+    }
+
+    /// Whether a tab was closed that could be opened again.
+    pub(crate) fn has_closed(&self) -> bool {
+        self.closed.iter().any(|(host, _)| self.is_saved(*host))
+    }
+
+    fn is_saved(&self, host: HostId) -> bool {
+        self.vault.contents().hosts.iter().any(|h| h.id == host)
+    }
+
+    /// Connects again to what was closed last.
+    pub(crate) fn reopen(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        while let Some((host, kind)) = self.closed.pop() {
+            if self.is_saved(host) {
+                self.open_session(host, kind, None, window, cx);
+                return;
+            }
+        }
+    }
+
     /// Closes everything in a tab, after asking if that would stop something.
     fn close_tab(&mut self, at: usize, window: &mut Window, cx: &mut Context<Self>) {
         let Some(tab) = self.tabs.get(at) else {
@@ -586,7 +619,13 @@ impl Workspace {
         }
         let in_front = self.is_shown(at);
         let tab = &mut self.tabs[at];
-        tab.sessions.retain(|s| s.view.id() != id);
+        let gone = tab.sessions.extract_if(.., |s| s.view.id() == id);
+        self.closed.extend(gone.filter_map(|s| match s.view {
+            View::Terminal(_) => Some((s.host?, Kind::Terminal)),
+            View::Files(_) => Some((s.host?, Kind::Files)),
+            // Starting commands again is up to the user.
+            View::Run(_) => None,
+        }));
         if let Some(other) = tab.sessions.last() {
             if tab.last == id {
                 tab.last = other.view.id();
@@ -672,7 +711,7 @@ impl Workspace {
                         .tooltip("New tab")
                         .accessibility_label("New tab")
                         .on_click(cx.listener(|this, _, window, cx| {
-                            this.open_palette(Show::Everything, window, cx);
+                            this.open_palette(Show::NewTab, window, cx);
                         })),
                 ),
             )

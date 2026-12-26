@@ -14,12 +14,12 @@ use gpui_kit::{
     prelude::*,
     px, transparent_black,
 };
-use plainshell_vault::{Host, Snippet, SnippetId, search_snippets};
+use plainshell_vault::{Host, HostId, Snippet, SnippetId, search_snippets};
 
 use crate::{
     actions::{
         Close, Find, LargerText, NextTab, NormalText, OpenFiles, OpenTerminal, PreviousTab,
-        SmallerText, SplitDown, SplitRight,
+        ReopenTab, SmallerText, SplitDown, SplitRight,
     },
     snippets::first_line,
     tabs::View,
@@ -32,6 +32,8 @@ use crate::{
 #[derive(Clone, Copy)]
 pub(crate) enum Show {
     Everything,
+    /// What a new tab can be for.
+    NewTab,
     Snippets,
     /// What can be done with one snippet.
     Snippet(SnippetId),
@@ -355,6 +357,19 @@ impl Workspace {
                     groups,
                 )
             }
+            Show::NewTab => {
+                let view = self
+                    .current_view()
+                    .filter(|_| matches!(self.page, Page::Tab));
+                let own = view.and_then(|view| self.host_of(view.id()));
+                let connect = self.own_first(own).map(|host| {
+                    let to = Destination::Connect(host.id);
+                    Entry::host(host.name.clone(), IconName::SquareTerminal, host, to)
+                });
+                let new = Entry::new("New host", IconName::Plus, Destination::NewHost);
+                let groups = vec![("Connect to", connect.collect()), ("Actions", vec![new])];
+                ("What to open in a new tab".into(), None, groups)
+            }
             Show::Snippets => {
                 let new = Entry::new("New snippet", IconName::Plus, Destination::NewSnippet);
                 let groups = vec![("Snippets", snippets()), ("Actions", vec![new])];
@@ -393,6 +408,12 @@ impl Workspace {
         Some(Show::Beside(view.id(), placement))
     }
 
+    /// All hosts, starting with this one.
+    fn own_first(&self, own: Option<HostId>) -> impl Iterator<Item = &Host> {
+        let (same, others): (Vec<_>, Vec<_>) = self.hosts().partition(|h| Some(h.id) == own);
+        same.into_iter().chain(others)
+    }
+
     /// What can be shown next to something. The same host comes first.
     fn neighbours(
         &self,
@@ -400,10 +421,8 @@ impl Workspace {
         placement: Placement,
         cx: &App,
     ) -> Vec<(&'static str, Vec<Entry>)> {
-        let own = self.sessions().find(|s| s.view.id() == id);
-        let own = own.and_then(|s| s.host);
-        let (same, others): (Vec<_>, Vec<_>) = self.hosts().partition(|h| Some(h.id) == own);
-        let connect = same.into_iter().chain(others).map(|host| {
+        let own = self.host_of(id);
+        let connect = self.own_first(own).map(|host| {
             let to = Destination::Beside(host.id, id, placement);
             Entry::host(host.name.clone(), IconName::SquareTerminal, host, to)
         });
@@ -508,6 +527,16 @@ impl Workspace {
                 ),
                 Entry::tab("Close tab", IconName::Close, Close, To::Close),
             ]);
+        }
+        if self.has_closed() {
+            actions.push(Entry {
+                action: Some(Box::new(ReopenTab)),
+                ..Entry::new(
+                    "Reopen closed tab",
+                    IconName::RotateCcw,
+                    Destination::Reopen,
+                )
+            });
         }
         actions
     }

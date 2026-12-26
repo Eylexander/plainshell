@@ -292,6 +292,25 @@ impl SettingsPage {
                             .text_color(color(palette.foreground))
                             .child(":~$ uptime"),
                     ),
+            )
+            .child(
+                div()
+                    .v_flex()
+                    .gap_1()
+                    .child(
+                        Switch::new("tab-keys")
+                            .label("Use the keys for tabs in terminals too")
+                            .checked(Settings::get(cx).tab_keys)
+                            .on_change(|on: &bool, window, cx| {
+                                let on = *on;
+                                Settings::change_in(window, cx, |s| s.tab_keys = on);
+                            }),
+                    )
+                    .child(ui::hint(
+                        "Such as Ctrl+T and Ctrl+W. Without this, a terminal sends them to the \
+                         server, where Ctrl+W often deletes a word.",
+                        cx,
+                    )),
             );
         section("Terminal", card)
     }
@@ -427,7 +446,7 @@ impl SettingsPage {
                             }),
                     )
                     .child(ui::hint(
-                        "Then you only have to restart the app to update it.",
+                        "As soon as there is one. Then you only have to choose Restart to update.",
                         cx,
                     )),
             )

@@ -17,6 +17,7 @@ icon_assets!(
         FolderSymlink,
         KeyRound,
         Lock,
+        RotateCcw,
         Server,
         TextCursorInput,
         Type,

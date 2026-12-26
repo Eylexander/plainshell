@@ -47,7 +47,7 @@ Two open-source Rust apps already cover similar ground: Oryxis (Iced, AGPL-3.0) 
 ```
 
 - **Hosts:** name, address, port, username, sign-in method, group, tags. Search as you type. Enter or double-click connects.
-- **Command palette (Ctrl+Shift+P):** reaches every host, snippet and action from the keyboard. Shortcuts avoid the plain Ctrl+letter keys that terminal programs need.
+- **Command palette (Ctrl+Shift+P):** reaches every host, snippet and action from the keyboard. Shortcuts avoid the plain Ctrl+letter keys that terminal programs need, except for tabs since 2026-12-26: those have the keys of a browser, and a setting gives them back.
 - **Terminal:** tabs and split panes, true colour, mouse support, scrollback, find, select and copy, safe multi-line paste. A dropped connection keeps its text on screen and offers Reconnect.
 - **First connection:** shows the server's fingerprint and asks. **If the fingerprint later changes, the connection is blocked** and the old and new values are shown. Replacing it requires a deliberate step.
 - **Files:** local on the left, remote on the right. Upload, download, rename, delete, new folder, and a transfer queue with progress, cancel and retry. Overwrites and deletes ask first.

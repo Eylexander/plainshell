@@ -1,6 +1,7 @@
-//! Keyboard shortcuts. None uses plain Ctrl with a letter, because terminal programs need those.
+//! Keyboard shortcuts. Terminal programs need plain Ctrl with a letter, so only the tabs use it, with
+//! the keys that everyone knows from browsers. A setting gives those back.
 
-use gpui_kit::{App, KeyBinding, NoAction, actions};
+use gpui_kit::{Action, App, KeyBinding, NoAction, actions};
 
 actions!(
     plainshell,
@@ -12,6 +13,9 @@ actions!(
         Close,
         SplitRight,
         SplitDown,
+        NewTab,
+        ReopenTab,
+        Home,
         NextTab,
         PreviousTab,
         PageUp,
@@ -43,6 +47,42 @@ actions!(
     ]
 );
 
+/// Goes to the tab at this place.
+#[derive(Clone, PartialEq, Action)]
+#[action(namespace = plainshell, no_json)]
+pub struct SelectTab(pub usize);
+
+/// Stands for the last tab, however many there are.
+pub const LAST_TAB: usize = usize::MAX;
+
+macro_rules! number {
+    ($key:literal) => {
+        pick(concat!("cmd-", $key), concat!("ctrl-", $key))
+    };
+}
+
+/// The key for each tab. French keyboards have other characters there, and digits only with Shift.
+/// Their 6 and 8 are left out, because one of them changes the size of the text, and programs need
+/// the other.
+const TAB_NUMBERS: [(&str, usize); 16] = [
+    (number!("1"), 0),
+    (number!("2"), 1),
+    (number!("3"), 2),
+    (number!("4"), 3),
+    (number!("5"), 4),
+    (number!("6"), 5),
+    (number!("7"), 6),
+    (number!("8"), 7),
+    (number!("9"), LAST_TAB),
+    (number!("&"), 0),
+    (number!("é"), 1),
+    (number!("\""), 2),
+    (number!("'"), 3),
+    (number!("("), 4),
+    (number!("è"), 6),
+    (number!("ç"), LAST_TAB),
+];
+
 /// Everything behind the locked screen.
 pub const WORKSPACE: &str = "Workspace";
 /// The part of the window showing one connection, whatever its state.
@@ -51,6 +91,8 @@ pub const SESSION: &str = "Session";
 pub const TERMINAL: &str = "Terminal";
 /// The same while connected, when every key that is not an app shortcut goes to the server.
 pub const LIVE_TERMINAL: &str = "Terminal Live";
+/// The same if the server gets the keys for tabs too.
+pub const GREEDY_TERMINAL: &str = "Terminal Live Greedy";
 
 /// The bar for finding text.
 pub const FIND: &str = "Find";
@@ -79,7 +121,20 @@ pub fn init(cx: &mut App) {
     // Not in the field with the path, where these edit text.
     let entries = Some("Files > DataTable");
     let hosts = Some(HOSTS);
+    let workspace = Some(WORKSPACE);
+    let greedy = Some("Greedy");
+    for (key, tab) in TAB_NUMBERS {
+        cx.bind_keys([
+            KeyBinding::new(key, SelectTab(tab), workspace),
+            KeyBinding::new(key, NoAction, greedy),
+        ]);
+    }
     cx.bind_keys([
+        KeyBinding::new(pick("cmd-t", "ctrl-t"), NewTab, workspace),
+        KeyBinding::new(pick("cmd-shift-t", "ctrl-shift-t"), ReopenTab, workspace),
+        KeyBinding::new("alt-home", Home, workspace),
+        KeyBinding::new("ctrl-pagedown", NextTab, workspace),
+        KeyBinding::new("ctrl-pageup", PreviousTab, workspace),
         KeyBinding::new(
             pick("cmd-shift-p", "ctrl-shift-p"),
             Palette,
@@ -91,6 +146,8 @@ pub fn init(cx: &mut App) {
         // Named after the text field too, which uses this key itself.
         KeyBinding::new("escape", CloseFind, Some("Find > Input")),
         KeyBinding::new(pick("cmd-w", "ctrl-shift-w"), Close, session),
+        // Menus show the last one.
+        KeyBinding::new(pick("cmd-w", "ctrl-w"), Close, session),
         KeyBinding::new(pick("cmd-d", "ctrl-shift-e"), SplitRight, session),
         KeyBinding::new(pick("cmd-shift-d", "ctrl-shift-o"), SplitDown, session),
         // By the characters on the keys, because their places differ between keyboards.
@@ -121,5 +178,9 @@ pub fn init(cx: &mut App) {
         KeyBinding::new("tab", NoAction, live),
         KeyBinding::new("shift-tab", NoAction, live),
         KeyBinding::new("ctrl-c", NoAction, live),
+        KeyBinding::new(pick("cmd-t", "ctrl-t"), NoAction, greedy),
+        KeyBinding::new("ctrl-w", NoAction, greedy),
+        KeyBinding::new("ctrl-pagedown", NoAction, greedy),
+        KeyBinding::new("ctrl-pageup", NoAction, greedy),
     ]);
 }

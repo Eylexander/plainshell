@@ -221,6 +221,7 @@ Choose **Settings** in the menu on the left to change:
 - **Theme:** light, dark, or the same as your system. Terminals follow it.
 - **Use the system's title bar**, on Linux. It adds a row at the top with the same buttons as your other windows. Switch it off for a more compact window. Some desktops, such as GNOME, may not offer one.
 - **Text size** in terminals.
+- **Use the keys for tabs in terminals too,** such as Ctrl+T and Ctrl+W. See [Keyboard shortcuts](#keyboard-shortcuts).
 - **Remember on this device**, and your master password.
 - **[Sync](#sync)** with your other computers.
 - **Look for updates** once a day, or **Check now**.
@@ -239,12 +240,20 @@ Everything can be done from the keyboard. Tab moves between buttons and fields, 
 | Find | Ctrl+Shift+F |
 | Open a link | Ctrl+click |
 | Split right, down | Ctrl+Shift+E, Ctrl+Shift+O |
-| Next, previous tab | Ctrl+Tab, Ctrl+Shift+Tab |
-| Close a tab, or one side of a split | Ctrl+Shift+W |
+| New tab | Ctrl+T |
+| Close a tab, or one side of a split | Ctrl+W or Ctrl+Shift+W |
+| Bring back a closed tab | Ctrl+Shift+T |
+| Next, previous tab | Ctrl+Tab, Ctrl+Shift+Tab, or Ctrl+Page Down, Ctrl+Page Up |
+| Go to a tab by its number, or to the last one | Ctrl+1 to Ctrl+8, Ctrl+9 |
+| Your servers | Alt+Home |
 | Larger, smaller, normal text | Ctrl+Plus, Ctrl+Minus, Ctrl+0 |
 | Scroll a page | Shift+Page Up, Shift+Page Down |
 
-In a terminal, Tab goes to the server. Use the command palette to leave it: **Hosts** goes to your servers, and Ctrl+Tab from there goes back.
+A tab that you bring back connects again. What was running in it has ended.
+
+These keys work in terminals too, so programs there do not get them. In a shell, Ctrl+W usually deletes a word, and in `nano` it searches. If you would rather have that, switch off **Use the keys for tabs in terminals too** in **Settings**. Ctrl+T, Ctrl+W, Ctrl with a number, and Ctrl with Page Up or Page Down then go to the server, and the others still work.
+
+In a terminal, Tab goes to the server. To leave it, press Alt+Home for your servers. Ctrl+Tab from there goes back.
 
 On the page with your servers:
 

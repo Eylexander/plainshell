@@ -34,6 +34,8 @@ pub struct Settings {
     pub theme: ThemeChoice,
     /// The size of the text in terminals.
     pub text_size: u8,
+    /// Whether keys such as Ctrl+W belong to the tabs in a terminal too, and not to the server.
+    pub tab_keys: bool,
     /// The width and height of the window when it is not maximized.
     pub window: (f32, f32),
     pub maximized: bool,
@@ -52,6 +54,7 @@ impl Default for Settings {
         Self {
             theme: ThemeChoice::default(),
             text_size: NORMAL_TEXT,
+            tab_keys: true,
             window: NORMAL_WINDOW,
             maximized: false,
             system_bar: true,
@@ -198,6 +201,7 @@ fn read(path: &Path) -> Settings {
     let mut settings = Settings {
         theme: field(&saved, "theme").unwrap_or(usual.theme),
         text_size: field(&saved, "text_size").unwrap_or(usual.text_size),
+        tab_keys: field(&saved, "tab_keys").unwrap_or(usual.tab_keys),
         window: field(&saved, "window").unwrap_or(usual.window),
         maximized: field(&saved, "maximized").unwrap_or(usual.maximized),
         system_bar: field(&saved, "system_bar").unwrap_or(usual.system_bar),
@@ -270,6 +274,7 @@ mod tests {
         let settings = Settings {
             theme: ThemeChoice::Dark,
             text_size: 20,
+            tab_keys: false,
             window: (900., 700.),
             maximized: true,
             system_bar: false,

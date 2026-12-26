@@ -168,7 +168,9 @@ async fn keys_the_window_normally_uses_reach_the_server(cx: &mut TestAppContext)
         ("ctrl-c", "\x03"),
         ("escape", "\x1b"),
         ("up", "\x1b[A"),
-        ("ctrl-w", "\x17"),
+        ("ctrl-r", "\x12"),
+        ("ctrl-l", "\x0c"),
+        ("ctrl-f", "\x06"),
     ] {
         h.press(key);
         server.wait_for_log(&format!("typed {bytes:?}"));

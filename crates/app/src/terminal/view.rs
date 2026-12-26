@@ -35,10 +35,11 @@ use super::{
 };
 use crate::{
     actions::{
-        Close, Copy, Find, LIVE_TERMINAL, NextTab, OpenFiles, PageDown, PageUp, Paste, PreviousTab,
-        SESSION, Snippets, SplitDown, SplitRight, TERMINAL,
+        Close, Copy, Find, GREEDY_TERMINAL, LIVE_TERMINAL, NextTab, OpenFiles, PageDown, PageUp,
+        Paste, PreviousTab, SESSION, Snippets, SplitDown, SplitRight, TERMINAL,
     },
     connection::{Connection, ConnectionEvent, Mark, SessionEvent},
+    settings::Settings,
     theme, ui,
 };
 
@@ -457,7 +458,11 @@ impl TerminalView {
             })
             .test_support()
             .track_focus(&self.focus)
-            .key_context(if live { LIVE_TERMINAL } else { TERMINAL })
+            .key_context(match (live, Settings::get(cx).tab_keys) {
+                (true, true) => LIVE_TERMINAL,
+                (true, false) => GREEDY_TERMINAL,
+                (false, _) => TERMINAL,
+            })
             .on_key_down(cx.listener(Self::key_down))
             .on_any_mouse_down(cx.listener(Self::mouse_down))
             .on_scroll(cx.listener(Self::wheel))
