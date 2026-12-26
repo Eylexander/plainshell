@@ -10,9 +10,9 @@ use std::{
 };
 
 use gpui_kit::{
-    AnyWindowHandle, App, AppContext, Bounds, ClipboardItem, ElementId, Entity, Modifiers,
-    MouseButton, Pixels, Point, ScrollDelta, TestAppContext, VisualTestContext, Window,
-    WindowBounds, WindowOptions, point, px, size,
+    AnyWindowHandle, App, AppContext, Bounds, ClipboardItem, ElementId, Entity, ExternalPaths,
+    FileDropEvent, Modifiers, MouseButton, Pixels, Point, ScrollDelta, TestAppContext,
+    VisualTestContext, Window, WindowBounds, WindowOptions, point, px, size,
     test::{ClickOptions, TestAppContextExt, TestWindowExt},
 };
 use plainshell::{MIN_WINDOW_SIZE, device::Device, session::Session, updates::Updater};
@@ -344,6 +344,17 @@ impl Harness {
         let mut window = VisualTestContext::from_window(self.window, &self.cx);
         window.simulate_mouse_down(at, MouseButton::Middle, Modifiers::none());
         window.simulate_mouse_up(at, MouseButton::Middle, Modifiers::none());
+        self.settle();
+    }
+
+    /// Drags files from another program over a side, and lets go of them there.
+    pub fn drop_files(&mut self, side: Side, paths: &[PathBuf]) {
+        let position = self.ui(|window, _| window.find(side.id()).bounds().center());
+        let paths = ExternalPaths(paths.iter().cloned().collect());
+        let mut window = VisualTestContext::from_window(self.window, &self.cx);
+        window.simulate_event(FileDropEvent::Entered { position, paths });
+        window.simulate_event(FileDropEvent::Pending { position });
+        window.simulate_event(FileDropEvent::Submit { position });
         self.settle();
     }
 

@@ -382,3 +382,43 @@ async fn closing_the_window_cleans_up_first(cx: &mut TestAppContext) {
     h.wait_closed();
     assert!(server.disk().paths().is_empty());
 }
+
+#[gpui_kit::test]
+async fn files_from_another_program_can_be_dropped_on_the_server(cx: &mut TestAppContext) {
+    let server = TestServer::password("hunter2");
+    server.disk().file("notes.txt", "old");
+    let (mut h, _) = opened(cx, &server).await;
+    // Not in the folder that the left side shows.
+    let away = tempfile::tempdir().unwrap();
+    let path = |name: &str| away.path().join(name);
+    fs::create_dir(path("site")).unwrap();
+    fs::write(path("site/a.txt"), "a").unwrap();
+    fs::write(path("notes.txt"), "new").unwrap();
+
+    h.drop_files(Remote, &[path("site")]);
+    wait_transfers(&mut h, &["site: Done"]);
+    assert_eq!(server.disk().read("site/a.txt").unwrap(), b"a");
+
+    // It goes to the folder in view, and replaces nothing unasked.
+    h.drop_files(Remote, &[path("notes.txt"), path("site")]);
+    h.wait_shown("cancel");
+    // Letting go of more behind a question does nothing.
+    h.drop_files(Remote, &[path("site/a.txt")]);
+    h.click("cancel");
+    h.settle();
+    assert_eq!(server.disk().read("notes.txt").unwrap(), b"old");
+    h.click_row(Remote, "site", 2);
+    h.wait_names(Remote, &["a.txt, 1 B"]);
+    h.drop_files(Remote, &[path("notes.txt")]);
+    wait_transfers(&mut h, &["site: Done", "notes.txt: Done"]);
+    assert_eq!(server.disk().read("site/notes.txt").unwrap(), b"new");
+    assert!(server.disk().read("a.txt").is_none());
+
+    // The other side is this computer, where they are already.
+    h.drop_files(Local, &[path("notes.txt")]);
+    server.cut();
+    h.wait_shown("session-ended");
+    h.drop_files(Remote, &[path("notes.txt")]);
+    assert!(!h.exists("cancel"));
+    assert_eq!(h.ui(|window, _| shown(window)).len(), 2);
+}

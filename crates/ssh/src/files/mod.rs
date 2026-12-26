@@ -134,7 +134,7 @@ impl From<io::Error> for FileError {
 }
 
 /// A name without characters that could change how the text around it looks.
-fn shown(name: &str) -> String {
+pub fn shown(name: &str) -> String {
     let disturbs = |c: char| {
         c.is_control()
             || matches!(c, '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')

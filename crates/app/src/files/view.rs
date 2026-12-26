@@ -6,21 +6,22 @@ use std::{
 };
 
 use gpui_kit::{
-    App, Context, Entity, EventEmitter, FocusHandle, Focusable, IntoElement, KeyDownEvent, Render,
-    SharedString, Subscription, TestSupportExt, Window,
+    App, Context, Div, Entity, EventEmitter, ExternalPaths, FocusHandle, Focusable, IntoElement,
+    KeyDownEvent, Render, SharedString, Subscription, TestSupportExt, Window,
     assets::IconName,
     component::{
-        StyledExt, WindowExt,
+        ActiveTheme, StyledExt, WindowExt,
         button::ButtonVariant,
         dock::{BasePanel, Panel, PanelControl, PanelEvent},
         menu::PopupMenu,
     },
     div,
     prelude::*,
+    px,
 };
 use plainshell_ssh::{
     Target,
-    files::{Copy, Entry, Files, Kind, RemotePath, local, open_files},
+    files::{Copy, Entry, Files, Kind, RemotePath, local, open_files, shown},
 };
 
 use super::{
@@ -100,7 +101,8 @@ impl FilesView {
             }),
             cx.subscribe_in(&local, window, |this, _, event, window, cx| {
                 let PaneEvent::Send(entries) = event;
-                this.upload(entries, window, cx);
+                let files = entries.iter().map(|e| (e.name.clone(), e.path.clone()));
+                this.upload(files.collect(), window, cx);
             }),
             cx.subscribe_in(&remote, window, |this, _, event, window, cx| {
                 let PaneEvent::Send(entries) = event;
@@ -202,16 +204,43 @@ impl FilesView {
         self.files.idle()
     }
 
-    fn upload(&mut self, entries: &[Entry<PathBuf>], window: &mut Window, cx: &mut Context<Self>) {
+    /// Whether files can be dropped on the server's side now.
+    fn takes_files(&self, window: &mut Window, cx: &mut App) -> bool {
+        self.is_live(cx) && self.remote.read(cx).can_change() && !window.has_active_dialog(cx)
+    }
+
+    /// Copies files from another program to the folder in view.
+    fn dropped(&mut self, files: &ExternalPaths, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.takes_files(window, cx) {
+            return;
+        }
+        let named = files.paths().iter().map(|path| {
+            // Only a whole drive has no name of its own.
+            let name = path.file_name().unwrap_or(path.as_os_str());
+            (shown(&name.to_string_lossy()), path.clone())
+        });
+        self.upload(named.collect(), window, cx);
+    }
+
+    /// Takes names to show, and where the files are.
+    fn upload(
+        &mut self,
+        files: Vec<(String, PathBuf)>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some(folder) = self.remote.read(cx).folder().cloned() else {
             return;
         };
         let mut unusable = vec![];
         let mut copies = vec![];
-        for entry in entries {
-            let name = SharedString::from(entry.name.clone());
-            match entry.path.file_name().and_then(|name| name.to_str()) {
-                Some(real) => copies.push((name, entry.path.clone(), folder.join(real))),
+        for (name, path) in files {
+            let name = SharedString::from(name);
+            match path.file_name().and_then(|name| name.to_str()) {
+                Some(real) => {
+                    let to = folder.join(real);
+                    copies.push((name, path, to));
+                }
                 None => unusable.push(name),
             }
         }
@@ -370,6 +399,22 @@ impl FilesView {
     }
 }
 
+impl FilesView {
+    /// Files from other programs can be dropped on it.
+    fn server_side(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
+        let this = cx.weak_entity();
+        side(self.remote.clone(), cx)
+            .can_drop(move |_, window, cx| {
+                let this = this.upgrade();
+                this.is_some_and(|this| this.update(cx, |it, cx| it.takes_files(window, cx)))
+            })
+            .drag_over(|side, _: &ExternalPaths, _, cx| {
+                side.bg(cx.theme().ring).rounded(ui::PANE_RADIUS + px(4.))
+            })
+            .on_drop(cx.listener(|this, files, window, cx| this.dropped(files, window, cx)))
+    }
+}
+
 impl Focusable for FilesView {
     /// The dock puts this on the frame around the tab as well. A Tab stop would then come before
     /// all else in the tab, and the Tab key would skip what is above the real one.
@@ -439,7 +484,7 @@ impl Render for FilesView {
                             .min_h_0()
                             .w_full()
                             .child(side(self.local.clone(), cx))
-                            .child(side(self.remote.clone(), cx)),
+                            .child(self.server_side(cx)),
                     )
                     .when(!self.queue.read(cx).is_empty(), |tab| {
                         tab.child(below(self.queue.clone(), cx))
@@ -449,7 +494,7 @@ impl Render for FilesView {
     }
 }
 
-fn side(files: impl IntoElement, cx: &App) -> impl IntoElement {
+fn side(files: impl IntoElement, cx: &App) -> Div {
     let pane = ui::pane(cx).child(files);
     div().flex_1().min_w_0().h_full().p_1().child(pane)
 }

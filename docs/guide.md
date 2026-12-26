@@ -144,6 +144,7 @@ Point at a server's card and choose the folder button. Your computer is on the l
 
 - Double-click a folder to open it, or type a path and press Enter.
 - Select files or whole folders, then choose **Upload** or **Download**. They go to the folder that is open on the other side.
+- Or drag files and folders from another program, such as Explorer or Dolphin, onto the server's side.
 - If something with the same name exists, nothing is replaced until you choose **Replace**.
 - **Transfers** at the bottom shows the progress. You can cancel a transfer or try it again.
 
