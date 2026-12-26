@@ -51,6 +51,8 @@ pub enum ConnectionEvent {
     Entered {
         focused: bool,
     },
+    /// The user does not want it to connect again by itself.
+    StopTrying,
 }
 
 pub enum State {
@@ -74,6 +76,8 @@ pub struct Connection {
     state: State,
     /// Whether there is something worth keeping in view.
     was_live: bool,
+    /// Whether it connects again by itself until that works.
+    pub retrying: bool,
     /// Whether the tab shows other connections too.
     inside_tab: bool,
     /// The whole tab.
@@ -89,6 +93,7 @@ impl Connection {
             server: (target.address.clone(), target.port),
             state: State::Connecting,
             was_live: false,
+            retrying: false,
             inside_tab: false,
             whole: cx.focus_handle(),
         }
@@ -406,6 +411,14 @@ impl Connection {
             .rounded_b(ui::PANE_RADIUS - px(1.))
             .bg(cx.theme().background)
             .child(div().flex_1().min_w_0().child(text))
+            .when(self.retrying, |bar| {
+                bar.child(
+                    Button::new("stop-trying")
+                        .small()
+                        .label("Stop trying")
+                        .on_click(cx.listener(|_, _, _, cx| cx.emit(ConnectionEvent::StopTrying))),
+                )
+            })
             .child(
                 Self::reconnect_button("Reconnect", cx)
                     .small()

@@ -30,6 +30,7 @@ use super::{
     find::FindBar,
     grid::{Cells, Grid, color},
     mouse::{Mouse, modifiers},
+    retry::Retry,
     title,
 };
 use crate::{
@@ -60,6 +61,7 @@ pub struct TerminalView {
     marked: String,
     pub(super) mouse: Mouse,
     pub(super) find: Option<FindBar>,
+    retry: Retry,
     pub(super) focus: FocusHandle,
     split: bool,
     _events: [Subscription; 3],
@@ -169,6 +171,7 @@ impl TerminalView {
                 |this, _, event, window, cx| match event {
                     ConnectionEvent::Session(event) => cx.emit(event.clone()),
                     ConnectionEvent::Entered { focused } => this.entered(*focused, window, cx),
+                    ConnectionEvent::StopTrying => this.stop_trying(window, cx),
                 },
             ),
         ];
@@ -185,6 +188,7 @@ impl TerminalView {
             marked: String::new(),
             mouse: Mouse::default(),
             find: None,
+            retry: Retry::default(),
             focus: cx.focus_handle(),
             split: false,
             _events,
@@ -244,6 +248,7 @@ impl TerminalView {
         if self.is_open(cx) {
             return;
         }
+        self.retry.waiting = None;
         let connection = &self.connection;
         connection.update(cx, |it, cx| it.begin(&target, window, cx));
         self.waiting = Some(target);
@@ -295,6 +300,7 @@ impl TerminalView {
             *lock(&self.shared.title) = None;
             self.title = None;
         }
+        self.try_again(window, cx);
         self.marked.clear();
         // Someone looking for text can go on while the terminal stays in view.
         let finding = !self.connection.read(cx).is_covered() && self.is_finding(window, cx);
@@ -302,6 +308,32 @@ impl TerminalView {
             self.focus_handle(cx).focus(window, cx);
         }
         cx.emit(SessionEvent::Changed);
+        cx.notify();
+    }
+
+    /// Connects again after a while if the connection was lost.
+    fn try_again(&mut self, window: &Window, cx: &mut Context<Self>) {
+        let now = cx.background_executor().now();
+        let wait = self.retry.after(self.connection.read(cx), now);
+        let trying = self.retry.trying;
+        self.connection.update(cx, |it, _| it.retrying = trying);
+        self.retry.waiting = wait.map(|wait| {
+            cx.spawn_in(window, async move |this, cx| {
+                cx.background_executor().timer(wait).await;
+                let _ = this.update(cx, |_, cx| cx.emit(SessionEvent::Reconnect));
+            })
+        });
+    }
+
+    fn stop_trying(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.retry = Retry::default();
+        self.shell = None;
+        self.connection.update(cx, |it, cx| {
+            it.retrying = false;
+            it.cancelled(window, cx);
+            cx.notify();
+        });
+        self.focus.focus(window, cx);
         cx.notify();
     }
 

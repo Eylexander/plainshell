@@ -124,6 +124,8 @@ impl FilesView {
                 window,
                 |this, _, event, window, cx| match event {
                     ConnectionEvent::Session(event) => cx.emit(event.clone()),
+                    // Only terminals connect again by themselves.
+                    ConnectionEvent::StopTrying => {}
                     ConnectionEvent::Entered { focused } => this.entered(*focused, window, cx),
                 },
             ),

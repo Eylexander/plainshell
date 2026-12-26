@@ -9,6 +9,7 @@
 - Files and folders can be dragged from Explorer, Dolphin or another program onto the server's side of a files tab.
 - Ctrl+click opens a web address in a terminal, and shows first where it goes.
 - The **Keys** page can create a key, and copy the public half of every key for a server's `authorized_keys`.
+- A terminal that lost its connection connects again by itself.
 - A replaced file on a server keeps its owner and its group, as far as the server allows.
 
 ## 0.3.0

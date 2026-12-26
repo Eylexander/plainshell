@@ -144,7 +144,7 @@ You can split as often as there is room. Drag the line between two terminals to 
 - **Open a link:** hold Ctrl and click it. While you hold Ctrl over a link, the last line shows where it goes. A right click can also copy the address. Only web addresses open.
 - **Select in programs that use the mouse,** such as `htop`: hold Shift while you select. Links there need Ctrl+Shift.
 
-If the connection drops, the text stays on screen. Press Enter to connect again.
+If the connection drops, the text stays on screen, and the terminal connects again by itself as soon as the server answers. What was running there usually ended; `tmux` or `screen` on the server can keep it. Press Enter to try at once, or choose **Stop trying**. After you end a session yourself, for example with `exit`, Enter connects again.
 
 ## Copy files
 

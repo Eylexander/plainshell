@@ -4,6 +4,7 @@ mod find;
 mod grid;
 mod lines;
 mod mouse;
+mod retry;
 mod title;
 mod view;
 

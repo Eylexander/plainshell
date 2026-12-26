@@ -59,11 +59,11 @@ pub enum SelectKind {
     Line,
 }
 
-/// Leaves the alternate screen, then resets every mode and colour, and starts a new line. The
-/// cursor is saved around the resets that would move it.
+/// Leaves the alternate screen, then resets every mode and colour. The cursor is saved around the
+/// resets that would move it.
 const UNDO_MODES: &[u8] = b"\x1b[?1049l\x1b7\x1b[?6l\x1b[r\x1b8\x1b[0m\x1b(B\x0f\x1b>\x1b[4l\
     \x1b[?1;1000;1002;1003;1004;1005;1006;2004l\x1b[?7;25;1007h\x1b[0 q\
-    \x1b]104\x07\x1b]110\x07\x1b]111\x07\x1b]112\x07\r\n";
+    \x1b]104\x07\x1b]110\x07\x1b]111\x07\x1b]112\x07";
 
 /// Something the terminal wants done outside its own screen.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -155,6 +155,10 @@ impl Terminal {
             parser: Processor::new(),
         };
         feeder.feed(UNDO_MODES);
+        // A new line, unless the last session has already started one.
+        if self.engine.lock().grid().cursor.point.column > Column(0) {
+            feeder.feed(b"\r\n");
+        }
         feeder
     }
 

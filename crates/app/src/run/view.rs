@@ -270,6 +270,8 @@ impl RunView {
                 host: Some(host),
                 event: event.clone(),
             }),
+            // Only terminals connect again by themselves.
+            ConnectionEvent::StopTrying => {}
             ConnectionEvent::Entered { .. } => {
                 self.show_output(window, cx);
                 let shown = self.job().connection.clone();
