@@ -1,6 +1,8 @@
 [workspace]
 resolver = "3"
 members = ["crates/*"]
+# What `cargo run` starts.
+default-members = ["crates/app"]
 
 [workspace.package]
 version = "0.3.0"
@@ -12,6 +14,7 @@ publish = false
 
 [workspace.dependencies]
 plainshell-ssh = { path = "crates/ssh" }
+plainshell-sync = { path = "crates/sync" }
 plainshell-terminal = { path = "crates/terminal" }
 plainshell-update = { path = "crates/update" }
 plainshell-vault = { path = "crates/vault" }
@@ -23,12 +26,15 @@ embed-resource = "3.0.12"
 alacritty_terminal = "0.26.0"
 argon2 = { version = "0.6.0", default-features = false, features = ["alloc", "zeroize"] }
 async-channel = "2.5.0"
+axum = { version = "0.8.9", default-features = false, features = ["http1", "query", "tokio"] }
+base64 = "0.23.1"
 chacha20poly1305 = { version = "0.11.0", features = ["zeroize"] }
 csv = "1.4.0"
 directories = "6.0.0"
 jiff = "1.1.1"
 getrandom = "0.4.4"
 hkdf = "0.13.0"
+http-body-util = "0.1.5"
 keyring = "4.2.0"
 # Not used directly. This lets russh read keys that macOS or Windows encrypted, which still
 # involves SHA-1.
@@ -47,6 +53,7 @@ russh = { version = "=0.67.1", default-features = false, features = [
     "key-encryption",
     "key-rsa",
 ] }
+rusqlite = { version = "0.44.0", default-features = false, features = ["bundled", "uuid"] }
 russh-sftp = { version = "4.0.0", features = ["raw-string"] }
 # Only the `ring` provider: the usual one needs an assembler to build.
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
@@ -55,6 +62,7 @@ serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 sha2 = "0.11.3"
 ssh-key = { version = "0.7.1", default-features = false, features = ["ed25519", "std"] }
+subtle = "2.6.1"
 tempfile = "3.27.0"
 thiserror = "2.0.24"
 tokio = { version = "1.53.0", features = [

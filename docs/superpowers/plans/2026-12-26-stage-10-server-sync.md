@@ -236,7 +236,7 @@ pub async fn start(config: Config) -> Result<Running, Error>; // Running { pub a
 - Names are 3 to 32 of `a-z 0-9 . _ -`, made lower case first.
 - An unknown account gets a `start` with the standard settings and the first 16 bytes of `SHA-256(secret || name)` as salt, so that names cannot be tried out.
 
-- [ ] Write failing tests that run the real server on port 0 with the real client and real `Vault`s:
+- [x] Write failing tests that run the real server on port 0 with the real client and real `Vault`s:
   - `from_one_computer_to_another`: create, sign in from a second folder, change, get: the host arrives
   - `the_second_one_has_to_merge_first`: two `put` with the same `after`: the second gives `Conflict`, and the first one's data stays
   - `nothing_new`: `get` with the newest version is `None`
@@ -248,10 +248,10 @@ pub async fn start(config: Config) -> Result<Running, Error>; // Running { pub a
   - `a_restart_keeps_everything`
   - `addresses`: `sync.example.com` becomes `https://sync.example.com`; `http://sync.example.com` is `Insecure`; `http://127.0.0.1:1` is allowed; `http://localhost.example.com` is not
   - `not_a_sync_server`: 404 and an HTML page give `NotASyncServer`; a redirect is not followed
-- [ ] The tests fail
-- [ ] Implement. Set up TLS as `crates/update/src/lib.rs` does, with the same timeouts
-- [ ] `cargo test -p plainshell-sync -p plainshell-server` and `cargo deny check` pass
-- [ ] Commit: "Add a sync server and its client"
+- [x] The tests fail
+- [x] Implement. Set up TLS as `crates/update/src/lib.rs` does, with the same timeouts
+- [x] `cargo test -p plainshell-sync -p plainshell-server` and `cargo deny check` pass
+- [x] Commit: "Add a sync server and its client"
 
 ### Task 5: Who may sign up, and limits
 **Files:** create `crates/server/src/limits.rs`, `crates/server/tests/limits.rs`; modify `crates/server/src/{api,store,main,lib}.rs`

@@ -1,0 +1,31 @@
+[package]
+name = "plainshell-server"
+description = "Keeps the encrypted vaults of Plainshell's users in sync"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+axum.workspace = true
+getrandom.workspace = true
+http-body-util.workspace = true
+plainshell-sync.workspace = true
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+subtle.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+plainshell-sync = { workspace = true, features = ["client"] }
+plainshell-vault.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true
