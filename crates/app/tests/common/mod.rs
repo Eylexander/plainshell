@@ -25,6 +25,8 @@ use plainshell_vault::{
 pub mod server;
 use server::TestServer;
 
+pub mod cloud;
+
 pub const PASSWORD: &str = "correct horse battery";
 
 /// Stands in for this device, so tests touch neither the real credential store nor real files.
@@ -48,6 +50,9 @@ impl Device for MemoryStore {
     }
     fn username(&self) -> String {
         "me".into()
+    }
+    fn computer(&self) -> String {
+        "desktop".into()
     }
 }
 

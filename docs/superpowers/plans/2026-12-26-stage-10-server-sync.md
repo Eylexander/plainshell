@@ -306,7 +306,7 @@ After `receive` changed something, the keys page gets the new list, and other pa
 
 `in_background` moves from `updates.rs` to a place both can use.
 
-- [ ] Write failing tests. `common/mod.rs` gets `Harness::synced`, which starts two apps on one real server:
+- [x] Write failing tests. `common/mod.rs` gets `Harness::synced`, which starts two apps on one real server:
   - `a_new_host_appears_on_the_other_computer`: added in A; after `pass(5 minutes)` it is in B's list
   - `without_a_connection_everything_works`: stop the server, add a host in A, start the server on the same data: it arrives in B
   - `an_old_backup_loses_nothing`: go back to an older data folder; the hosts of A and B are all there afterwards
@@ -314,10 +314,10 @@ After `receive` changed something, the keys page gets the new list, and other pa
   - `the_first_message_only`: signed out elsewhere: one notification, "This computer was signed out of sync. Sign in again in the settings.", also after 15 minutes
   - `without_sync_nothing_is_asked`: with sync off, the server sees no request
   - `locking_during_a_round` does not panic, and the next unlock syncs
-- [ ] The tests fail
-- [ ] Implement, and check that `rg "vault\.update" crates/app/src` finds only `change`
-- [ ] `cargo test -p plainshell` passes
-- [ ] Commit: "Sync after each change and every five minutes"
+- [x] The tests fail
+- [x] Implement, and check that `rg "vault\.update" crates/app/src` finds only `change`
+- [x] `cargo test -p plainshell` passes
+- [x] Commit: "Sync after each change and every five minutes"
 
 ### Task 7: Sync in the settings
 **Files:** create `crates/app/src/sync/{form,section}.rs`; modify `crates/app/src/{settings_page,workspace}.rs`; test in `crates/app/tests/sync.rs`

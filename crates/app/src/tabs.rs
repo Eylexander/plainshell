@@ -405,7 +405,7 @@ impl Workspace {
         match event {
             SessionEvent::Trust(server) => {
                 let server = server.clone();
-                if let Err(error) = self.vault.update(|c| c.trust(server)) {
+                if let Err(error) = self.change(|c| c.trust(server), window, cx) {
                     window.push_notification(error.to_string(), cx);
                 }
             }

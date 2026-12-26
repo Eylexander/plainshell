@@ -31,6 +31,7 @@ use crate::{
     settings::{NORMAL_TEXT, Settings},
     settings_page::{SettingsEvent, SettingsPage, step_text},
     snippets::SnippetForm,
+    sync::Sync,
     tabs::{Kind, Tab, View},
     updates::{Next, Updates},
 };
@@ -42,6 +43,7 @@ type Lock = dyn Fn(&mut Window, &mut App);
 
 pub struct Workspace {
     pub(crate) vault: Vault,
+    pub(crate) sync: Sync,
     lock: Rc<Lock>,
     pub(crate) device: Rc<dyn Device>,
     pub(crate) search: Entity<InputState>,
@@ -168,9 +170,11 @@ impl Workspace {
         idle.focus(window, cx);
         let _focus_lost = cx.on_focus_lost(window, Self::focus_lost);
         let _updates = cx.observe(&Updates::of(cx), |_, _, cx| cx.notify());
+        Self::sync_regularly(window, cx);
 
         Self {
             vault,
+            sync: Sync::default(),
             lock: Rc::new(lock),
             device,
             search,
@@ -456,7 +460,7 @@ impl Workspace {
                 move |this, form, event, window, cx| match event {
                     HostFormEvent::Save(host) => {
                         let host = host.clone();
-                        match this.vault.update(|c| c.upsert_host(host)) {
+                        match this.change(|c| c.upsert_host(host), window, cx) {
                             Ok(()) => this.go(back, window, cx),
                             Err(error) => {
                                 form.update(cx, |form, cx| form.show_error(error.to_string(), cx));
@@ -479,7 +483,7 @@ impl Workspace {
             format!("Delete \u{201c}{}\u{201d}?", host.name),
             "This removes the saved host. Nothing changes on the server.",
             "Delete",
-            move |this, window, cx| match this.vault.update(|c| c.remove_host(id)) {
+            move |this, window, cx| match this.change(|c| c.remove_host(id), window, cx) {
                 Ok(()) => this.go(Destination::Hosts, window, cx),
                 Err(error) => {
                     if let Page::Host { form, .. } = &this.page {
@@ -501,10 +505,11 @@ impl Workspace {
         let page = cx.new(|_| ImportPage::new(person, known));
         let _events = cx.subscribe_in(&page, window, |this, page, event, window, cx| match event {
             ImportEvent::Import { hosts, keys } => {
-                let result = this.vault.update(|contents| {
+                let add = |contents: &mut Contents| {
                     contents.keys.extend(keys.iter().cloned());
                     contents.hosts.extend(hosts.iter().cloned());
-                });
+                };
+                let result = this.change(add, window, cx);
                 if let Err(error) = result {
                     page.update(cx, |page, cx| page.show_error(error.to_string(), cx));
                     return;
@@ -526,7 +531,7 @@ impl Workspace {
         let _events = cx.subscribe_in(&page, window, |this, _, event, window, cx| match event {
             KeysEvent::Import(key) => {
                 let key = key.clone();
-                let result = this.vault.update(|c| c.upsert_key(key));
+                let result = this.change(|c| c.upsert_key(key), window, cx);
                 this.show_key_result(result.map_err(|e| e.to_string()), window, cx);
             }
             KeysEvent::Delete(id) => this.ask_to_delete_key(*id, window, cx),
@@ -593,7 +598,7 @@ impl Workspace {
             "If you have no other copy of this key, it cannot be recovered.",
             "Delete",
             move |this, window, cx| {
-                let result = match this.vault.update(|c| c.remove_key(id)) {
+                let result = match this.change(|c| c.remove_key(id), window, cx) {
                     Ok(Ok(())) => Ok(()),
                     Ok(Err(in_use)) => Err(in_use.to_string()),
                     Err(error) => Err(error.to_string()),

@@ -3,7 +3,6 @@
 use std::{
     path::{Path, PathBuf},
     sync::Arc,
-    thread,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
@@ -11,7 +10,7 @@ use async_channel::{Receiver, Sender};
 use gpui_kit::{App, AppContext, Context, Entity, Global, SharedString};
 use plainshell_update::{Error, Release, Source};
 
-use crate::settings::Settings;
+use crate::{background::in_background, settings::Settings};
 
 const HOUR: Duration = Duration::from_secs(60 * 60);
 const DAY: u64 = 24 * 60 * 60;
@@ -290,13 +289,6 @@ fn get_and_install(
     tell(Step::Installing);
     let result = updater.install(&file);
     tell(Step::Done(file, result));
-}
-
-/// Runs something that blocks for long on a thread of its own.
-fn in_background<T: Send + 'static>(work: impl FnOnce(Sender<T>) + Send + 'static) -> Receiver<T> {
-    let (sender, receiver) = async_channel::unbounded();
-    thread::spawn(move || work(sender));
-    receiver
 }
 
 fn now() -> u64 {

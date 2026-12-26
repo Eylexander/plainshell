@@ -84,6 +84,12 @@ impl KeysPage {
             .collect();
     }
 
+    /// Shows other keys, and leaves what the user is typing alone.
+    pub fn refresh(&mut self, keys: &[StoredKey], cx: &mut Context<Self>) {
+        self.set_keys(keys);
+        cx.notify();
+    }
+
     /// Shows the saved keys and clears the form.
     pub fn saved(&mut self, keys: &[StoredKey], window: &mut Window, cx: &mut Context<Self>) {
         self.set_keys(keys);

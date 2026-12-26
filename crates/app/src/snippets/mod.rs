@@ -38,7 +38,7 @@ impl Workspace {
         let _events = cx.subscribe_in(&form, window, |this, form, event, window, cx| match event {
             SnippetFormEvent::Save(snippet) => {
                 let snippet = snippet.clone();
-                match this.vault.update(|c| c.upsert_snippet(snippet)) {
+                match this.change(|c| c.upsert_snippet(snippet), window, cx) {
                     Ok(()) => this.go(Destination::Snippets, window, cx),
                     Err(error) => {
                         form.update(cx, |form, cx| form.show_error(error.to_string(), cx));
@@ -65,7 +65,7 @@ impl Workspace {
             format!("Delete \u{201c}{}\u{201d}?", snippet.name),
             "This removes the saved command. It cannot be recovered.",
             "Delete",
-            move |this, window, cx| match this.vault.update(|c| c.remove_snippet(id)) {
+            move |this, window, cx| match this.change(|c| c.remove_snippet(id), window, cx) {
                 Ok(()) => this.go(Destination::Snippets, window, cx),
                 Err(error) => {
                     if let Page::Snippet { form, .. } = &this.page {

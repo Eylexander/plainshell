@@ -6,6 +6,7 @@ use gpui_kit::{App, Pixels, Size, px};
 
 mod actions;
 mod ask;
+mod background;
 mod connection;
 pub mod device;
 mod files;
@@ -22,6 +23,7 @@ pub mod session;
 pub mod settings;
 mod settings_page;
 mod snippets;
+mod sync;
 mod tabs;
 mod terminal;
 mod theme;

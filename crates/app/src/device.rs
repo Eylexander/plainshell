@@ -17,6 +17,8 @@ pub trait Device {
     fn home(&self) -> PathBuf;
     /// The name of the user's account.
     fn username(&self) -> String;
+    /// What the user's other computers call this one.
+    fn computer(&self) -> String;
 }
 
 pub struct ThisDevice {
@@ -43,6 +45,17 @@ impl Device for ThisDevice {
     fn username(&self) -> String {
         let name = if cfg!(windows) { "USERNAME" } else { "USER" };
         std::env::var(name).unwrap_or_else(|_| "user".into())
+    }
+
+    fn computer(&self) -> String {
+        let name = if cfg!(windows) {
+            std::env::var("COMPUTERNAME").ok()
+        } else {
+            std::fs::read_to_string("/etc/hostname").ok()
+        };
+        let name = name.map(|name| name.trim().to_owned());
+        name.filter(|name| !name.is_empty())
+            .unwrap_or_else(|| "Computer".into())
     }
 }
 

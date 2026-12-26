@@ -6193,7 +6193,9 @@ dependencies = [
  "embed-resource",
  "gpui-kit",
  "jiff 1.1.1",
+ "plainshell-server",
  "plainshell-ssh",
+ "plainshell-sync",
  "plainshell-terminal",
  "plainshell-update",
  "plainshell-vault",
@@ -6205,6 +6207,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.24",
  "tokio",
+ "uuid",
 ]
 
 [[package]]

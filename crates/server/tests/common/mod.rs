@@ -37,8 +37,10 @@ impl TestServer {
     }
 
     pub fn start(&mut self) {
-        let running = self.runtime.block_on(start(self.config.clone()));
-        self.running = Some(running.unwrap());
+        let running = self.runtime.block_on(start(self.config.clone())).unwrap();
+        // After a restart, everyone looks for it in the same place.
+        self.config.listen = running.address;
+        self.running = Some(running);
     }
 
     pub fn stop(&mut self) {

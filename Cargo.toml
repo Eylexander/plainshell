@@ -13,6 +13,7 @@ repository = "https://github.com/Eylexander/plainshell"
 publish = false
 
 [workspace.dependencies]
+plainshell-server = { path = "crates/server" }
 plainshell-ssh = { path = "crates/ssh" }
 plainshell-sync = { path = "crates/sync" }
 plainshell-terminal = { path = "crates/terminal" }
