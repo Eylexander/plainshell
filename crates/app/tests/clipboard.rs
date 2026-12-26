@@ -150,7 +150,10 @@ async fn the_wheel_moves_through_the_history(cx: &mut TestAppContext) {
 
     // A full-screen program without mouse support scrolls with the arrow keys.
     h.type_line("print \\e[?1049hfull");
-    h.wait_screen("full");
+    // The command itself says it too, so wait until that is gone.
+    h.wait_screens("the program", |shown| {
+        shown[0].contains("full") && !shown[0].contains("print")
+    });
     h.wheel(2.);
     server.wait_for_log("typed \"\\u{1b}[A\\u{1b}[A\"");
 }
