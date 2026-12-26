@@ -62,6 +62,11 @@ pub struct Server {
 impl Server {
     /// Checks and completes the address. Asks nothing yet.
     pub fn new(address: &str) -> Result<Self, Error> {
+        Self::with(address, Duration::from_secs(60))
+    }
+
+    /// `sending` is how long a message may take to leave. Servers wait no longer than a minute.
+    fn with(address: &str, sending: Duration) -> Result<Self, Error> {
         let address = normalize(address)?;
         #[expect(
             deprecated,
@@ -81,6 +86,8 @@ impl Server {
             .user_agent("plainshell")
             .timeout_resolve(Some(Duration::from_secs(20)))
             .timeout_connect(Some(Duration::from_secs(20)))
+            .timeout_send_request(Some(sending))
+            .timeout_send_body(Some(sending))
             .timeout_recv_response(Some(Duration::from_secs(30)))
             .timeout_per_read(Some(Duration::from_secs(30)))
             .build()
@@ -281,5 +288,27 @@ fn problem(error: ureq::Error) -> Error {
     match error {
         ureq::Error::Io(error) => Error::Connection(error.to_string()),
         error => Error::Connection(error.to_string()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{net::TcpListener, sync::mpsc, thread};
+
+    use super::*;
+
+    #[test]
+    fn an_upload_that_gets_stuck_ends() {
+        // It accepts the connection, but never reads.
+        let stuck = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = format!("http://{}", stuck.local_addr().unwrap());
+        let server = Server::with(&address, Duration::from_millis(500)).unwrap();
+        let (tell, told) = mpsc::channel();
+        thread::spawn(move || {
+            let data = vec![7; 20_000_000];
+            tell.send(server.put("token", Uuid::nil(), Uuid::nil(), &data))
+        });
+        let result = told.recv_timeout(Duration::from_secs(10)).unwrap();
+        assert!(matches!(result, Err(Error::Connection(_))));
     }
 }
