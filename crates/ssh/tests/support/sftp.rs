@@ -18,6 +18,8 @@ use russh_sftp::{
 use tokio::sync::watch;
 
 pub const HOME: &str = "/home/admin";
+/// The user who signed in, and their group.
+const USER: (u32, u32) = (1000, 1000);
 const POSIX_RENAME: &str = "posix-rename@openssh.com";
 
 #[derive(Clone, Debug, PartialEq)]
@@ -32,6 +34,8 @@ pub enum Node {
 struct Item {
     node: Node,
     mode: u32,
+    /// The user and the group.
+    owner: (u32, u32),
 }
 
 pub struct Disk {
@@ -45,6 +49,8 @@ pub struct Disk {
     limit: watch::Sender<u64>,
     moved: AtomicU64,
     pub posix_rename: AtomicBool,
+    /// Whether the user can give files away. Others can only change the group.
+    pub is_root: AtomicBool,
 }
 
 impl Default for Disk {
@@ -57,6 +63,7 @@ impl Default for Disk {
             limit: watch::channel(u64::MAX).0,
             moved: AtomicU64::new(0),
             posix_rename: AtomicBool::new(true),
+            is_root: AtomicBool::new(true),
         };
         for folder in ["/", "/home", HOME] {
             disk.put(folder, Node::Folder);
@@ -90,7 +97,9 @@ impl Disk {
     pub fn put(&self, path: impl AsRef<[u8]>, node: Node) {
         let mode = if node == Node::Folder { 0o755 } else { 0o644 };
         let path = Self::full(path.as_ref());
-        self.items.lock().unwrap().insert(path, Item { node, mode });
+        let owner = USER;
+        let item = Item { node, mode, owner };
+        self.items.lock().unwrap().insert(path, item);
     }
 
     pub fn file(&self, path: impl AsRef<[u8]>, bytes: impl Into<Vec<u8>>) {
@@ -134,6 +143,15 @@ impl Disk {
     pub fn set_mode(&self, path: impl AsRef<[u8]>, mode: u32) {
         let mut items = self.items.lock().unwrap();
         items.get_mut(&Self::full(path.as_ref())).unwrap().mode = mode;
+    }
+
+    pub fn owner(&self, path: impl AsRef<[u8]>) -> (u32, u32) {
+        self.items.lock().unwrap()[&Self::full(path.as_ref())].owner
+    }
+
+    pub fn set_owner(&self, path: impl AsRef<[u8]>, user: u32, group: u32) {
+        let mut items = self.items.lock().unwrap();
+        items.get_mut(&Self::full(path.as_ref())).unwrap().owner = (user, group);
     }
 
     /// Every path below the home folder.
@@ -238,6 +256,8 @@ impl Disk {
         let item = items.get(path).ok_or(StatusCode::NoSuchFile)?;
         let mut attrs = FileAttributes {
             permissions: Some(item.mode),
+            uid: Some(item.owner.0),
+            gid: Some(item.owner.1),
             mtime: Some(1_700_000_000),
             atime: Some(1_700_000_000),
             size: Some(4096),
@@ -333,9 +353,17 @@ impl Sftp {
             .ok_or(StatusCode::Failure)
     }
 
-    fn set_mode(&self, path: &[u8], attrs: &FileAttributes) -> Result<(), StatusCode> {
+    fn set_attrs(&self, path: &[u8], attrs: &FileAttributes) -> Result<(), StatusCode> {
         let mut items = self.disk.items.lock().unwrap();
         let item = items.get_mut(path).ok_or(StatusCode::NoSuchFile)?;
+        if let (Some(user), Some(group)) = (attrs.uid, attrs.gid) {
+            if user != item.owner.0 && !self.disk.is_root.load(SeqCst) {
+                return Err(StatusCode::PermissionDenied);
+            }
+            item.owner = (user, group);
+            // As on Linux, so that nobody gets the rights of another user this way.
+            item.mode &= 0o777;
+        }
         if let Some(mode) = attrs.permissions {
             item.mode = mode & 0o7777;
         }
@@ -396,7 +424,7 @@ impl Handler for Sftp {
         path: SftpString,
         attrs: FileAttributes,
     ) -> Result<Status, StatusCode> {
-        self.set_mode(&self.disk.real(path.as_bytes())?, &attrs)?;
+        self.set_attrs(&self.disk.real(path.as_bytes())?, &attrs)?;
         done(id)
     }
 
@@ -406,7 +434,7 @@ impl Handler for Sftp {
         handle: SftpHandle,
         attrs: FileAttributes,
     ) -> Result<Status, StatusCode> {
-        self.set_mode(&self.path(&handle)?, &attrs)?;
+        self.set_attrs(&self.path(&handle)?, &attrs)?;
         done(id)
     }
 
@@ -464,7 +492,7 @@ impl Handler for Sftp {
                     return Err(StatusCode::NoSuchFile);
                 }
                 self.disk.file(&path, []);
-                self.set_mode(&path, &attrs)?;
+                self.set_attrs(&path, &attrs)?;
             }
             None => return Err(StatusCode::NoSuchFile),
         }

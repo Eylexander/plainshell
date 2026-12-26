@@ -9,7 +9,7 @@ use std::{
 };
 
 use russh_sftp::{
-    client::SftpSession,
+    client::{SftpSession, fs::File as RemoteFile},
     protocol::{FileAttributes, OpenFlags, SftpString},
 };
 use tempfile::NamedTempFile;
@@ -517,7 +517,7 @@ impl Way for Upload<'_> {
         let Self(job) = self;
         let sftp = &job.sftp;
         let mut to = to.clone();
-        let mut mode = None;
+        let mut old = None;
         if exists(sftp, &to).await? {
             if !job.replace {
                 return Err(FileError::Exists);
@@ -526,30 +526,30 @@ impl Way for Upload<'_> {
             if sftp.symlink_metadata(to.0.clone()).await?.is_symlink() {
                 to = RemotePath(sftp.canonicalize(to.0).await?);
             }
-            if let Ok(old) = sftp.metadata(to.0.clone()).await {
-                if old.is_dir() {
+            if let Ok(found) = sftp.metadata(to.0.clone()).await {
+                if found.is_dir() {
                     return Err(FileError::Other("A folder with this name exists.".into()));
                 }
-                mode = old.permissions.map(|mode| mode & 0o7777);
+                old = Some(found);
             }
         }
+        let mode = old.as_ref().and_then(|old| old.permissions);
 
         let mut source = tokio::fs::File::open(from).await?;
         let folder = to.parent().unwrap_or_else(RemotePath::root);
         let temporary = folder.join(&temporary_name()?);
         let flags = OpenFlags::WRITE | OpenFlags::CREATE | OpenFlags::EXCLUDE;
-        let kept = FileAttributes {
-            permissions: mode,
-            ..FileAttributes::empty()
-        };
         job.set_unfinished(Some(temporary.0.clone()));
         let mut target = sftp
-            .open_with_flags_and_attributes(temporary.0.clone(), flags, kept.clone())
+            .open_with_flags_and_attributes(temporary.0.clone(), flags, permissions(mode, 0o777))
             .await?;
-        if mode.is_some() {
+        if let Some(old) = old {
+            let same_owner = keep_owner(&target, &old).await;
             // The server may have left some out when creating the file. It never adds any, so
-            // the worst that a refusal does is keep others from reading it.
-            let _ = target.set_metadata(kept).await;
+            // the worst that a refusal does is keep others from reading it. Running with the
+            // rights of the owner only makes sense for the old owner.
+            let bits = if same_owner { 0o7777 } else { 0o777 };
+            let _ = target.set_metadata(permissions(mode, bits)).await;
         }
         job.pour(&mut source, &mut target).await?;
         target.close().await?;
@@ -558,6 +558,36 @@ impl Way for Upload<'_> {
         job.set_unfinished(None);
         Ok(())
     }
+}
+
+fn permissions(mode: Option<u32>, bits: u32) -> FileAttributes {
+    FileAttributes {
+        permissions: mode.map(|mode| mode & bits),
+        ..FileAttributes::empty()
+    }
+}
+
+/// Gives a new file the user and the group of the one it replaces, as far as the server allows.
+/// Returns whether both are the same now.
+async fn keep_owner(new: &RemoteFile, old: &FileAttributes) -> bool {
+    let Ok(now) = new.metadata().await else {
+        return false;
+    };
+    let give = |user, group| {
+        new.set_metadata(FileAttributes {
+            uid: user,
+            gid: group,
+            ..FileAttributes::empty()
+        })
+    };
+    if (now.uid, now.gid) == (old.uid, old.gid) {
+        return true;
+    }
+    if give(old.uid, old.gid).await.is_ok() {
+        return true;
+    }
+    // Only root can give files away, but everyone can use the groups they are in.
+    now.gid != old.gid && give(now.uid, old.gid).await.is_ok() && now.uid == old.uid
 }
 
 impl Upload<'_> {

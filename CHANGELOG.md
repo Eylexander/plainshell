@@ -5,6 +5,7 @@
 - Sync: use the same servers, passwords, keys and snippets on several computers, with changes from all of them put together. It is optional, and without it the app works as before.
 - A sync server to run yourself, as a Docker image. It stores the vault encrypted and cannot read it.
 - At the first start, you can sign in to sync instead of creating a new vault.
+- A replaced file on a server keeps its owner and its group, as far as the server allows.
 
 ## 0.3.0
 

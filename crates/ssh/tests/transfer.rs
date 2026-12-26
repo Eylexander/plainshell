@@ -210,6 +210,29 @@ fn a_replaced_file_keeps_its_permissions_and_links() {
     }
 }
 
+#[test]
+fn a_replaced_file_keeps_its_owner() {
+    let s = setup();
+    let disk = s.c.server.disk();
+    fs::write(s.local("page.php"), "new").unwrap();
+    let replace = |is_root: bool, mode: u32| {
+        disk.is_root.store(is_root, SeqCst);
+        disk.file("page.php", "old");
+        disk.set_owner("page.php", 33, 34);
+        disk.set_mode("page.php", mode);
+        assert_eq!(s.run(s.up("page.php"), true), Ok(vec![]));
+        assert_eq!(disk.read("page.php").unwrap(), b"new");
+        assert_eq!(disk.paths(), ["page.php"]);
+        (disk.owner("page.php"), disk.mode("page.php"))
+    };
+    assert_eq!(replace(true, 0o640), ((33, 34), 0o640));
+    // Others keep what they can: the group, but not the user.
+    assert_eq!(replace(false, 0o664), ((1000, 34), 0o664));
+    // A program that runs with the rights of its owner must not get those of someone else.
+    assert_eq!(replace(true, 0o4755), ((33, 34), 0o4755));
+    assert_eq!(replace(false, 0o4755), ((1000, 34), 0o755));
+}
+
 /// Starts copying and returns once it is halfway.
 fn halfway(s: &Setup, files: &Files, copy: Copy) -> Transfer {
     let disk = s.c.server.disk();
