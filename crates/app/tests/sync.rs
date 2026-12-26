@@ -14,7 +14,7 @@ use common::{
 };
 use gpui_kit::{TestAppContext, component::WindowExt, test::TestWindowExt};
 use plainshell_sync::protocol::SignUp;
-use plainshell_vault::{Contents, Host, KeyId, Secret, StoredKey, Vault};
+use plainshell_vault::{Auth, Contents, Host, KeyId, Secret, StoredKey, Vault};
 
 const MINUTE: Duration = Duration::from_secs(60);
 
@@ -129,6 +129,47 @@ async fn an_open_form_is_left_alone(cx: &mut TestAppContext) {
     h.click("host-save");
     h.wait_elsewhere(&mut other, &["db", "renamed"]);
     assert!(h.exists(row(&web)));
+}
+
+#[gpui_kit::test]
+async fn a_key_that_is_gone_is_not_saved(cx: &mut TestAppContext) {
+    let web = host("web");
+    let (mut h, _server, mut other) = Harness::synced(cx, &[&web]).await;
+    let key = StoredKey {
+        id: KeyId::new(),
+        name: "from-laptop".into(),
+        algorithm: "ssh-ed25519".into(),
+        fingerprint: "SHA256:abc".into(),
+        private: Secret::new("not a real one".into()),
+        passphrase: None,
+    };
+    let id = key.id;
+    let with_key = Host {
+        auth: Auth::Key(id),
+        ..web.clone()
+    };
+    other.change(|c| {
+        c.upsert_key(key);
+        c.upsert_host(with_key);
+    });
+    h.pass(5 * MINUTE);
+    linger(&mut h);
+    h.select(&web);
+    h.click(format!("edit-{}", web.id));
+    // While the form is open, the laptop stops using the key and deletes it.
+    other.change(|c| {
+        c.upsert_host(web.clone());
+        c.remove_key(id).unwrap();
+    });
+    h.pass(5 * MINUTE);
+    linger(&mut h);
+    h.click("host-save");
+    assert_eq!(
+        h.label("host-error").as_deref(),
+        Some("This key was deleted on another computer. Choose another one.")
+    );
+    let saved = h.saved().await;
+    assert_eq!(saved.hosts, [web]);
 }
 
 #[gpui_kit::test]

@@ -460,6 +460,16 @@ impl Workspace {
                 move |this, form, event, window, cx| match event {
                     HostFormEvent::Save(host) => {
                         let host = host.clone();
+                        // Sync can take one away while the form is open.
+                        let keys = &this.vault.contents().keys;
+                        if let Auth::Key(id) = host.auth
+                            && !keys.iter().any(|key| key.id == id)
+                        {
+                            let text = "This key was deleted on another computer. Choose another \
+                                        one.";
+                            form.update(cx, |form, cx| form.show_error(text.into(), cx));
+                            return;
+                        }
                         match this.change(|c| c.upsert_host(host), window, cx) {
                             Ok(()) => this.go(back, window, cx),
                             Err(error) => {
@@ -718,7 +728,7 @@ pub(crate) fn target(contents: &Contents, host: &Host) -> Target {
                 private: secret(&key.private),
                 passphrase: key.passphrase.as_ref().map(secret),
             },
-            // Cannot happen, since a key that is in use cannot be deleted.
+            // Cannot happen, since a key that is in use is neither deleted nor lost by a merge.
             None => SignIn::Interactive,
         },
         Auth::Interactive => SignIn::Interactive,
