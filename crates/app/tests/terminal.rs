@@ -71,6 +71,36 @@ async fn a_changed_server_is_blocked(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+async fn a_new_host_can_be_connected_at_once(cx: &mut TestAppContext) {
+    let server = TestServer::password("hunter2");
+    let (host, _) = known(&server, "web", "");
+    let mut h = Harness::unlocked(cx, Contents::default()).await;
+    h.page("new-host");
+    h.click("host-connect");
+    assert!(h.exists("host-address-error"));
+    h.fill("host-address", &host.address);
+    h.fill("host-port", &host.port.to_string());
+    h.fill("host-username", &host.username);
+    h.fill("host-password", "hunter2");
+    // Enter does the same as the main button.
+    h.press("enter");
+    h.wait_shown("server-accept");
+    h.click("server-accept");
+    h.wait_screen("welcome");
+    // Typing goes straight to the terminal.
+    h.type_line("hello");
+    h.wait_screen("got: hello");
+    let saved = h.saved().await;
+    assert_eq!((saved.hosts.len(), saved.known_servers.len()), (1, 1));
+
+    // One that is known already is only saved.
+    let mut h = Harness::unlocked(cx, saved.clone()).await;
+    h.select(&saved.hosts[0]);
+    h.click(format!("edit-{}", saved.hosts[0].id));
+    assert!(h.exists("host-save") && !h.exists("host-connect"));
+}
+
+#[gpui_kit::test]
 async fn a_missing_password_is_asked_for(cx: &mut TestAppContext) {
     let server = TestServer::password("hunter2");
     let (mut host, saved) = known(&server, "web", "");

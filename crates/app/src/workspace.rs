@@ -121,6 +121,8 @@ pub(crate) enum Destination {
     /// Moves the first one, from another tab, next to the second one.
     Move(EntityId, EntityId, Placement),
     Import,
+    /// The hosts from the user's own configuration for `ssh`.
+    ImportConfig,
     Keys,
     Snippets,
     NewSnippet,
@@ -265,6 +267,12 @@ impl Workspace {
                 self.move_beside(id, other, placement, window, cx);
             }
             Destination::Import => self.open_import(window, cx),
+            Destination::ImportConfig => {
+                self.open_import(window, cx);
+                if let Page::Import { page, .. } = &self.page {
+                    page.update(cx, |page, cx| page.open_config(cx));
+                }
+            }
             Destination::Keys => self.open_keys(window, cx),
             Destination::Snippets => self.open_snippets(window, cx),
             Destination::NewSnippet => self.open_snippet_form(None, window, cx),
@@ -464,8 +472,13 @@ impl Workspace {
                 &form,
                 window,
                 move |this, form, event, window, cx| match event {
-                    HostFormEvent::Save(host) => {
+                    HostFormEvent::Save { host, connect } => {
                         let host = host.clone();
+                        let next = if *connect {
+                            Destination::Connect(host.id)
+                        } else {
+                            back
+                        };
                         // Sync can take one away while the form is open.
                         let keys = &this.vault.contents().keys;
                         if let Auth::Key(id) = host.auth
@@ -477,7 +490,7 @@ impl Workspace {
                             return;
                         }
                         match this.change(|c| c.upsert_host(host), window, cx) {
-                            Ok(()) => this.go(back, window, cx),
+                            Ok(()) => this.go(next, window, cx),
                             Err(error) => {
                                 form.update(cx, |form, cx| form.show_error(error.to_string(), cx));
                             }
@@ -512,11 +525,15 @@ impl Workspace {
         );
     }
 
-    fn open_import(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let person = Person {
+    pub(crate) fn person(&self) -> Person {
+        Person {
             home: self.device.home(),
             username: self.device.username(),
-        };
+        }
+    }
+
+    fn open_import(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let person = self.person();
         let known = Known::new(self.vault.contents());
         let page = cx.new(|_| ImportPage::new(person, known));
         let _events = cx.subscribe_in(&page, window, |this, page, event, window, cx| match event {

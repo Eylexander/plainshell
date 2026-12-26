@@ -20,7 +20,7 @@ use plainshell_vault::{Auth, Host, HostId, KeyId, Secret, StoredKey};
 use crate::ui;
 
 pub enum HostFormEvent {
-    Save(Host),
+    Save { host: Host, connect: bool },
     Cancel,
     Delete(HostId),
 }
@@ -149,7 +149,8 @@ impl HostForm {
             .map(|input| {
                 cx.subscribe_in(input, window, |this, _, event, window, cx| {
                     if matches!(event, InputEvent::PressEnter { .. }) {
-                        this.save(window, cx);
+                        // Like the main button.
+                        this.save(this.editing.is_none(), window, cx);
                     }
                 })
             })
@@ -208,11 +209,11 @@ impl HostForm {
         cx.notify();
     }
 
-    fn save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    fn save(&mut self, connect: bool, window: &mut Window, cx: &mut Context<Self>) {
         match self.read(cx) {
             Ok(host) => {
                 self.problems = Problems::default();
-                cx.emit(HostFormEvent::Save(host));
+                cx.emit(HostFormEvent::Save { host, connect });
             }
             Err(problems) => {
                 self.problems = problems;
@@ -307,7 +308,7 @@ impl HostForm {
             Method::Key => ui::field(
                 "host-key",
                 "Key",
-                ui::hint("Import a key on the Keys page first.", cx),
+                ui::hint("Add a key on the Keys page first.", cx),
                 self.problems.key.as_ref(),
                 cx,
             ),
@@ -335,6 +336,7 @@ impl Render for HostForm {
                 cx.notify();
             }));
         let problems = &self.problems;
+        let new = self.editing.is_none();
 
         let form = div()
             .v_flex()
@@ -393,11 +395,23 @@ impl Render for HostForm {
                 div()
                     .flex()
                     .gap_2()
+                    .when(new, |row| {
+                        row.child(
+                            Button::new("host-connect")
+                                .primary()
+                                .label("Save and connect")
+                                .on_click(
+                                    cx.listener(|this, _, window, cx| this.save(true, window, cx)),
+                                ),
+                        )
+                    })
                     .child(
                         Button::new("host-save")
-                            .primary()
+                            .when(!new, |save| save.primary())
                             .label("Save")
-                            .on_click(cx.listener(|this, _, window, cx| this.save(window, cx))),
+                            .on_click(
+                                cx.listener(|this, _, window, cx| this.save(false, window, cx)),
+                            ),
                     )
                     .child(
                         Button::new("host-cancel")

@@ -237,10 +237,18 @@ impl Workspace {
     fn host_list(&self, window: &Window, cx: &Context<Self>) -> AnyElement {
         let saved = &self.vault.contents().hosts;
         if saved.is_empty() {
+            let config = self.person().has_ssh_config().then(|| {
+                Button::new("use-ssh-config")
+                    .label("Use my SSH config")
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.leave_for(Destination::ImportConfig, window, cx);
+                    }))
+            });
             return ui::nothing(
                 "hosts-empty",
                 "No hosts yet",
                 "Add a server to get started, or import those you have elsewhere.",
+                config,
                 cx,
             );
         }
@@ -251,6 +259,7 @@ impl Workspace {
                 "no-matches",
                 "No matching hosts",
                 "Names, addresses, groups and tags are searched.",
+                None,
                 cx,
             );
         }

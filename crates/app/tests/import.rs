@@ -6,6 +6,21 @@ use common::{Harness, host, private_key};
 use gpui_kit::TestAppContext;
 use plainshell_vault::{Auth, Contents, Host};
 
+#[gpui_kit::test]
+async fn an_empty_vault_offers_the_users_config(cx: &mut TestAppContext) {
+    let mut h = Harness::unlocked(cx, Contents::default()).await;
+    assert!(!h.exists("use-ssh-config"), "there is none");
+    put(&h, ".ssh/config", "Host web\n  User deploy\n");
+    h.page("import");
+    h.click("import-cancel");
+    h.click("use-ssh-config");
+    h.wait_for("import-found").await;
+    h.click("import-start");
+    h.settle();
+    assert!(!h.exists("use-ssh-config"));
+    assert_eq!(h.saved().await.hosts[0].name, "web");
+}
+
 /// Writes a file where the user has theirs.
 fn put(h: &Harness, name: &str, text: impl AsRef<[u8]>) -> PathBuf {
     let path = h.home().join(name);

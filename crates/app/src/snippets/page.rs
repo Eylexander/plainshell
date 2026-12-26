@@ -36,7 +36,7 @@ impl Workspace {
             _ => None,
         };
         let list = match nothing {
-            Some((label, text)) => ui::nothing("snippets-empty", label, text, cx),
+            Some((label, text)) => ui::nothing("snippets-empty", label, text, None, cx),
             None => ui::wide_page(
                 scroll,
                 ui::rows(found.into_iter().map(|s| self.snippet_row(s, cx)), cx),

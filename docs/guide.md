@@ -58,7 +58,7 @@ With **Remember on this device** switched on, the app opens without asking. The 
 1. Choose **New host**.
 2. Enter the server's **Address**, such as `web-1.example.com`, and your **Username** on it. The port is 22 unless someone told you otherwise.
 3. Under **Sign in with**, choose **Password** and enter it. Leave it empty if you would rather type it each time.
-4. Choose **Save**, then double-click the server's card.
+4. Choose **Save and connect**. With **Save**, the server is only added to the others. Double-click its card to connect later.
 
 A **Name**, a **Group** and **Tags** are optional. They help when there are many servers, because the search box looks through all of them, and servers in the same group stand together in the same colour.
 
@@ -84,7 +84,7 @@ That happens when a server was reinstalled. It also happens when someone is tryi
 
 If you already have your servers elsewhere, choose **Import** next to **New host**.
 
-- **Use my SSH config** reads `~/.ssh/config`, the file that the `ssh` command uses. The button is only there if you have one.
+- **Use my SSH config** reads `~/.ssh/config`, the file that the `ssh` command uses. The button is only there if you have one. While you have no servers yet, it is also on the page for them.
 - **Choose a file** takes any file in that format, or a CSV file.
 
 You then see what was found, how each server will sign in, and what needs your attention. Choose the ones you want, then **Import**. Nothing is saved before that, and the file stays as it is.

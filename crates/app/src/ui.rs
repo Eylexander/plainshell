@@ -141,8 +141,14 @@ pub fn second_button(id: &'static str, label: &'static str) -> Button {
         .rounded(TOOL_RADIUS)
 }
 
-/// Stands in for a list with nothing in it.
-pub fn nothing(id: &'static str, title: &'static str, text: &'static str, cx: &App) -> AnyElement {
+/// Stands in for a list with nothing in it, with a way to change that if there is one.
+pub fn nothing(
+    id: &'static str,
+    title: &'static str,
+    text: &'static str,
+    action: Option<Button>,
+    cx: &App,
+) -> AnyElement {
     div()
         .size_full()
         .flex()
@@ -158,7 +164,8 @@ pub fn nothing(id: &'static str, title: &'static str, text: &'static str, cx: &A
                 .items_center()
                 .gap_1()
                 .child(div().text_lg().font_semibold().child(title))
-                .child(hint(text, cx)),
+                .child(hint(text, cx))
+                .children(action.map(|button| div().pt_3().child(button))),
         )
         .into_any_element()
 }

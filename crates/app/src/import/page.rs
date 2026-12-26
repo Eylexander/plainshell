@@ -44,7 +44,7 @@ impl EventEmitter<ImportEvent> for ImportPage {}
 impl ImportPage {
     pub fn new(person: Person, known: Known) -> Self {
         Self {
-            has_config: person.ssh_config().is_file(),
+            has_config: person.has_ssh_config(),
             person,
             known: Arc::new(known),
             busy: false,
@@ -76,6 +76,11 @@ impl ImportPage {
             }
         })
         .detach();
+    }
+
+    /// Reads the user's own configuration for `ssh`.
+    pub fn open_config(&mut self, cx: &mut Context<Self>) {
+        self.open(self.person.ssh_config(), cx);
     }
 
     fn open(&mut self, path: PathBuf, cx: &mut Context<Self>) {
@@ -154,9 +159,7 @@ impl ImportPage {
                     Button::new("import-config")
                         .label("Use my SSH config")
                         .disabled(self.busy)
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.open(this.person.ssh_config(), cx);
-                        })),
+                        .on_click(cx.listener(|this, _, _, cx| this.open_config(cx))),
                 )
             })
             .child(

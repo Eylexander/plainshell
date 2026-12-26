@@ -34,6 +34,10 @@ impl Person {
     fn ssh_config(&self) -> PathBuf {
         self.home.join(".ssh").join("config")
     }
+
+    pub fn has_ssh_config(&self) -> bool {
+        self.ssh_config().is_file()
+    }
 }
 
 /// What the vault has already, without anything secret.

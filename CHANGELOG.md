@@ -10,6 +10,7 @@
 - Ctrl+click opens a web address in a terminal, and shows first where it goes.
 - The **Keys** page can create a key, and copy the public half of every key for a server's `authorized_keys`.
 - A terminal that lost its connection connects again by itself.
+- A new server can be saved and connected to in one step, and an empty vault offers to read your SSH config.
 - A replaced file on a server keeps its owner and its group, as far as the server allows.
 
 ## 0.3.0
