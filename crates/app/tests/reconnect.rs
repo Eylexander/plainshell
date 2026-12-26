@@ -109,6 +109,24 @@ async fn trying_again_can_be_stopped(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+async fn it_stops_when_the_server_was_deleted(cx: &mut TestAppContext) {
+    let server = TestServer::password("hunter2");
+    let (mut h, host) = connected(cx, &server).await;
+    server.cut();
+    h.wait_shown("stop-trying");
+    h.select(&host);
+    h.click(format!("edit-{}", host.id));
+    h.click("host-delete");
+    h.settle();
+    h.click("ok");
+    h.pass(SECOND);
+    h.click(("tab", 0usize));
+    assert!(h.exists("session-ended"));
+    assert!(!h.exists("stop-trying"));
+    assert_eq!(opened(&server), 1);
+}
+
+#[gpui_kit::test]
 async fn a_session_that_ended_stays_ended(cx: &mut TestAppContext) {
     let server = TestServer::password("hunter2");
     let (mut h, _) = connected(cx, &server).await;

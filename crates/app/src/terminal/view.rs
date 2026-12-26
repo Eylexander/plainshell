@@ -325,14 +325,20 @@ impl TerminalView {
         });
     }
 
-    fn stop_trying(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    /// Does not connect again by itself any more.
+    pub fn give_up(&mut self, cx: &mut Context<Self>) {
         self.retry = Retry::default();
-        self.shell = None;
         self.connection.update(cx, |it, cx| {
             it.retrying = false;
-            it.cancelled(window, cx);
             cx.notify();
         });
+    }
+
+    fn stop_trying(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.give_up(cx);
+        self.shell = None;
+        let connection = &self.connection;
+        connection.update(cx, |it, cx| it.cancelled(window, cx));
         self.focus.focus(window, cx);
         cx.notify();
     }

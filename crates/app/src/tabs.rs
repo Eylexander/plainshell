@@ -464,7 +464,12 @@ impl Workspace {
                         let target = target(contents, host);
                         view.connect(host.id, target, window, cx);
                     }
-                    None => window.push_notification("This host is no longer saved.", cx),
+                    None => {
+                        if let View::Terminal(view) = &view {
+                            view.update(cx, |view, cx| view.give_up(cx));
+                        }
+                        window.push_notification("This host is no longer saved.", cx);
+                    }
                 }
             }
             SessionEvent::Edit | SessionEvent::OpenFiles | SessionEvent::OpenTerminal => {
