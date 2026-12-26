@@ -65,7 +65,9 @@ async fn links_open_while_a_program_has_the_mouse(cx: &mut TestAppContext) {
     h.type_line("print \\e[?1002h\\e[?1006hready");
     h.wait_screen("\nready");
     click(&mut h, link, ctrl);
-    server.wait_until_logged(|log| log.iter().any(|e| e.contains("[<16;1;")));
+    // Programs hear of Ctrl, but not of the command key of a Mac.
+    let press = if ctrl.control { "[<16;1;" } else { "[<0;1;" };
+    server.wait_until_logged(|log| log.iter().any(|e| e.contains(press)));
     assert_eq!(h.cx.opened_url(), None, "the program got the click");
     let shift = Modifiers {
         shift: true,

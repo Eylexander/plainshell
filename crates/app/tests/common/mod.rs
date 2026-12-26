@@ -214,7 +214,7 @@ impl Harness {
     fn reveal(&mut self, id: &ElementId) {
         self.ui(|window, cx| {
             for step in [-40., 40.] {
-                for _ in 0..30 {
+                for _ in 0..60 {
                     // A click lands on the centre, which can be hidden while an edge still shows.
                     let target = window.find(id.clone());
                     let scrolls = target.path().contains(&"page".into());
