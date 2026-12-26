@@ -104,6 +104,15 @@ If you put passwords in the file, delete it after importing. It is not encrypted
 
 ## Sign in with a key
 
+If you have no key yet:
+
+1. Choose **Keys** in the menu on the left.
+2. Give the new key a name, and choose **Create a new key**. The key exists only in your vault, so [back it up](#your-data-and-backups).
+3. Choose **Copy public key** next to it. On the server, add what you copied as a line to the file `~/.ssh/authorized_keys`.
+4. Edit the server, set **Sign in with** to **Private key**, and choose the key.
+
+If you have one:
+
 1. Choose **Keys** in the menu on the left.
 2. Paste your **private key**, or choose **Choose file**. Keys are often in the `.ssh` folder of your user folder, in files such as `id_ed25519`. The file ending in `.pub` is not the private key.
 3. Give it a name, and enter its passphrase if it has one. Choose **Import**.
@@ -283,7 +292,7 @@ The app contacts only the servers you connect to, your sync server if you use on
 | **The server did not answer in time.** | Usually a firewall, or a server that is off. |
 | **This is not an SSH server, or it is turning connections away right now.** | Check the port. If it is right, wait a few minutes: some servers block you for a while after several wrong passwords. |
 | **The server did not accept the password.** | Check the username as well as the password. |
-| **The server did not accept the key.** | The matching public key has to be in `~/.ssh/authorized_keys` on the server. |
+| **The server did not accept the key.** | The matching public key has to be in `~/.ssh/authorized_keys` on the server. **Copy public key** on the **Keys** page gives you that line. |
 | **This server does not accept a password.** | The message says what the server accepts. Edit the server and change **Sign in with**. |
 | **The server does not offer file transfer.** | File transfer (SFTP) is switched off on that server. The terminal still works. |
 | **The sync server could not be reached.** | Check your connection, and the address in **Settings**. Your changes are kept and follow later. If it goes on, ask whoever runs the server. |

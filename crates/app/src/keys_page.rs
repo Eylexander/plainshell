@@ -1,4 +1,4 @@
-//! Importing private keys, and the list of those already saved.
+//! Importing and creating private keys, and the list of those already saved.
 
 use gpui_kit::{
     AnyElement, Context, Entity, EventEmitter, IntoElement, PathPromptOptions, Render, Role,
@@ -11,7 +11,7 @@ use gpui_kit::{
     div,
     prelude::*,
 };
-use plainshell_ssh::keys::{KeyError, inspect};
+use plainshell_ssh::keys::{KeyError, KeyInfo, create, inspect};
 use plainshell_vault::{KeyId, Secret, StoredKey};
 
 use crate::ui;
@@ -20,7 +20,9 @@ use crate::ui;
 const MAX_KEY_FILE_BYTES: u64 = 64 * 1024;
 
 pub enum KeysEvent {
-    Import(StoredKey),
+    /// Save a key, imported or new.
+    Save(StoredKey),
+    CopyPublic(KeyId),
     Delete(KeyId),
 }
 
@@ -187,19 +189,8 @@ impl KeysPage {
                                 .into(),
                             );
                         } else {
-                            let name = this.name.read(cx).value().trim().to_owned();
-                            cx.emit(KeysEvent::Import(StoredKey {
-                                id: KeyId::new(),
-                                name: if name.is_empty() {
-                                    info.algorithm.clone()
-                                } else {
-                                    name
-                                },
-                                algorithm: info.algorithm,
-                                fingerprint: info.fingerprint,
-                                private,
-                                passphrase: Some(passphrase).filter(|p| !p.expose().is_empty()),
-                            }));
+                            let passphrase = Some(passphrase).filter(|p| !p.expose().is_empty());
+                            this.save(info, private, passphrase, cx);
                         }
                     }
                     Err(error @ (KeyError::NeedsPassphrase | KeyError::WrongPassphrase)) => {
@@ -219,6 +210,46 @@ impl KeysPage {
         cx.notify();
     }
 
+    fn save(
+        &self,
+        info: KeyInfo,
+        private: Secret,
+        passphrase: Option<Secret>,
+        cx: &mut Context<Self>,
+    ) {
+        let name = self.name.read(cx).value().trim().to_owned();
+        cx.emit(KeysEvent::Save(StoredKey {
+            id: KeyId::new(),
+            name: if name.is_empty() {
+                info.algorithm.clone()
+            } else {
+                name
+            },
+            algorithm: info.algorithm,
+            fingerprint: info.fingerprint,
+            private,
+            passphrase,
+        }));
+    }
+
+    fn create(&mut self, cx: &mut Context<Self>) {
+        if self.busy {
+            return;
+        }
+        self.problems = Problems::default();
+        if self.private.read(cx).value().trim().is_empty() {
+            let created = create().and_then(|key| Ok((inspect(&key, None)?, key)));
+            match created {
+                Ok((info, key)) => self.save(info, Secret::new(key.to_string()), None, cx),
+                Err(error) => self.problems.page = Some(error.to_string().into()),
+            }
+        } else {
+            // Saving clears the form, and this may be the only copy.
+            self.problems.private = Some("To create a new key instead, clear this field.".into());
+        }
+        cx.notify();
+    }
+
     fn list(&self, cx: &Context<Self>) -> AnyElement {
         if self.keys.is_empty() {
             return div()
@@ -226,7 +257,7 @@ impl KeysPage {
                 .role(Role::Status)
                 .test_support()
                 .aria_label("No keys yet")
-                .child(ui::hint("No keys yet. Import one below.", cx))
+                .child(ui::hint("No keys yet. Add one below.", cx))
                 .into_any_element();
         }
         let rows = self.keys.iter().map(|key| {
@@ -244,6 +275,13 @@ impl KeysPage {
                         .child(ui::hint(key.algorithm.clone(), cx))
                         // Never shortened, because people compare all of it.
                         .child(ui::hint(key.fingerprint.clone(), cx)),
+                )
+                .child(
+                    Button::new(SharedString::from(format!("key-copy-{id}")))
+                        .label("Copy public key")
+                        .on_click(
+                            cx.listener(move |_, _, _, cx| cx.emit(KeysEvent::CopyPublic(id))),
+                        ),
                 )
                 .child(
                     Button::new(SharedString::from(format!("key-delete-{id}")))
@@ -274,7 +312,11 @@ impl Render for KeysPage {
                     .clone()
                     .map(|text| ui::error("key-error", text, cx)),
             )
-            .child(div().pt_2().font_semibold().child("Import a key"))
+            .child(div().pt_2().font_semibold().child("Add a key"))
+            .child(ui::hint(
+                "Import a key that you have, or create one that exists only in this vault.",
+                cx,
+            ))
             .child(input("key-name", "Name", &self.name, None))
             .child(ui::field(
                 "key-private",
@@ -308,6 +350,11 @@ impl Render for KeysPage {
                 Button::new("key-file")
                     .label("Choose file")
                     .on_click(cx.listener(|this, _, window, cx| this.choose_file(window, cx))),
+            )
+            .child(
+                Button::new("key-create")
+                    .label("Create a new key")
+                    .on_click(cx.listener(|this, _, _, cx| this.create(cx))),
             );
         ui::page(&self.scroll, page, actions, cx)
     }

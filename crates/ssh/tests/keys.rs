@@ -2,7 +2,7 @@
 
 use std::{fs, process::Command};
 
-use plainshell_ssh::keys::{KeyError, KeyInfo, fingerprint, inspect};
+use plainshell_ssh::keys::{KeyError, KeyInfo, create, fingerprint, inspect, public};
 
 struct Generated {
     private: String,
@@ -149,4 +149,40 @@ fn a_locked_key_from_openssh_still_tells_which_one_it_is() {
         assert_eq!(fingerprint(&key.private), Some(key.fingerprint));
     }
     assert_eq!(fingerprint("nothing"), None);
+}
+
+#[test]
+fn a_created_key_is_one_that_ssh_keygen_reads() {
+    let private = create().unwrap();
+    assert_eq!(inspect(&private, None).unwrap().algorithm, "ssh-ed25519");
+    assert_ne!(*private, *create().unwrap());
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("key.pub");
+    fs::write(&path, public(&private, None, "my key").unwrap()).unwrap();
+    let listed = Command::new("ssh-keygen").arg("-lf").arg(&path).output();
+    let listed = String::from_utf8(listed.unwrap().stdout).unwrap();
+    let expected = inspect(&private, None).unwrap().fingerprint;
+    assert!(listed.contains(&expected), "{listed}");
+    assert!(listed.contains("my key"), "{listed}");
+}
+
+#[test]
+fn the_public_half_is_the_one_from_ssh_keygen() {
+    for (kind, passphrase) in [("ed25519", ""), ("ed25519", "secret"), ("rsa", "")] {
+        let key = generate(&["-t", kind], passphrase);
+        let shown = public(&key.private, Some(passphrase), "test").unwrap();
+        assert_eq!(shown, key.public.trim());
+    }
+    let key = generate(&["-t", "ed25519"], "secret");
+    let wrong = public(&key.private, Some("other"), "test");
+    assert_eq!(wrong.unwrap_err(), KeyError::WrongPassphrase);
+}
+
+#[test]
+fn a_name_cannot_add_lines_to_the_public_half() {
+    let key = generate(&["-t", "ed25519"], "");
+    let shown = public(&key.private, None, " a\nssh-ed25519 b\r ").unwrap();
+    assert_eq!(shown.lines().count(), 1);
+    assert!(shown.ends_with(" a ssh-ed25519 b"), "{shown}");
 }

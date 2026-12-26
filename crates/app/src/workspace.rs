@@ -3,8 +3,8 @@
 use std::{pin::Pin, rc::Rc, time::Duration};
 
 use gpui_kit::{
-    App, Context, Entity, EntityId, FocusHandle, FutureExt, IntoElement, Render, ScrollHandle,
-    SharedString, Subscription, Window,
+    App, ClipboardItem, Context, Entity, EntityId, FocusHandle, FutureExt, IntoElement, Render,
+    ScrollHandle, SharedString, Subscription, Window,
     component::{
         ActiveTheme, Placement, StyledExt, WindowExt,
         button::ButtonVariant,
@@ -13,7 +13,7 @@ use gpui_kit::{
     div,
     prelude::*,
 };
-use plainshell_ssh::{DEFAULT_TIMEOUT, Identity, SignIn, Target, Zeroizing};
+use plainshell_ssh::{DEFAULT_TIMEOUT, Identity, SignIn, Target, Zeroizing, keys};
 use plainshell_vault::{Auth, Contents, Host, HostId, KeyId, Secret, SnippetId, Vault, by_group};
 
 use crate::{
@@ -545,7 +545,8 @@ impl Workspace {
     fn open_keys(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let page = cx.new(|cx| KeysPage::new(&self.vault.contents().keys, window, cx));
         let _events = cx.subscribe_in(&page, window, |this, _, event, window, cx| match event {
-            KeysEvent::Import(key) => {
+            KeysEvent::CopyPublic(id) => this.copy_public_key(*id, window, cx),
+            KeysEvent::Save(key) => {
                 let key = key.clone();
                 let result = this.change(|c| c.upsert_key(key), window, cx);
                 this.show_key_result(result.map_err(|e| e.to_string()), window, cx);
@@ -611,6 +612,32 @@ impl Workspace {
             window,
             cx,
         );
+    }
+
+    fn copy_public_key(&self, id: KeyId, window: &mut Window, cx: &mut Context<Self>) {
+        let keys = &self.vault.contents().keys;
+        let Some(key) = keys.iter().find(|k| k.id == id).cloned() else {
+            return;
+        };
+        // Encrypted keys are slow to open on purpose, so keep that off the interface thread.
+        let work = cx.background_executor().spawn(async move {
+            let passphrase = key.passphrase.as_ref().map(|p| p.expose());
+            keys::public(key.private.expose(), passphrase, &key.name)
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            let public = work.await;
+            let _ = this.update_in(cx, |this, window, cx| match public {
+                Ok(public) => {
+                    cx.write_to_clipboard(ClipboardItem::new_string(public));
+                    window.push_notification(
+                        "Copied. Add it as a line to ~/.ssh/authorized_keys on your server.",
+                        cx,
+                    );
+                }
+                Err(error) => this.show_key_result(Err(error.to_string()), window, cx),
+            });
+        })
+        .detach();
     }
 
     fn show_key_result(

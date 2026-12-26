@@ -12,15 +12,13 @@ publish.workspace = true
 async-channel.workspace = true
 getrandom.workspace = true
 pkcs5.workspace = true
+rand.workspace = true
 russh.workspace = true
 russh-sftp.workspace = true
 tempfile.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 zeroize.workspace = true
-
-[dev-dependencies]
-rand.workspace = true
 
 [lints]
 workspace = true

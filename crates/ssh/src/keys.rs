@@ -1,6 +1,6 @@
-//! Reading private keys that the user imports.
+//! Reading private keys that the user imports, and creating new ones.
 
-use russh::keys::{Error, HashAlg, PrivateKey, decode_secret_key};
+use russh::keys::{Algorithm, Error, HashAlg, PrivateKey, decode_secret_key, ssh_key::LineEnding};
 use zeroize::Zeroizing;
 
 /// What to show about a private key.
@@ -25,6 +25,8 @@ pub enum KeyError {
     OutdatedEncryption,
     #[error("This is not a private key the app can read.")]
     NotAPrivateKey,
+    #[error("The app could not write this key.")]
+    NotWritten,
 }
 
 /// Checks that a private key can be read, and describes it.
@@ -34,6 +36,24 @@ pub fn inspect(private: &str, passphrase: Option<&str>) -> Result<KeyInfo, KeyEr
         algorithm: key.algorithm().to_string(),
         fingerprint: key.fingerprint(HashAlg::Sha256).to_string(),
     })
+}
+
+/// A new private key, without a passphrase.
+pub fn create() -> Result<Zeroizing<String>, KeyError> {
+    let key = PrivateKey::random(&mut rand::rng(), Algorithm::Ed25519);
+    key.and_then(|key| key.to_openssh(LineEnding::LF))
+        .map_err(|_| KeyError::NotWritten)
+}
+
+/// The line that a server needs in `~/.ssh/authorized_keys` to accept this key.
+pub fn public(private: &str, passphrase: Option<&str>, name: &str) -> Result<String, KeyError> {
+    let mut key = read(private, passphrase)?.public_key().clone();
+    let name: String = name
+        .chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect();
+    key.set_comment(name.trim());
+    key.to_openssh().map_err(|_| KeyError::NotWritten)
 }
 
 /// Which key this is, without its passphrase. Only OpenSSH writes that next to the locked part.
