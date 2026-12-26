@@ -10,7 +10,7 @@ use uuid::Uuid;
 
 use super::{
     PATIENCE, SyncStatus, Trouble,
-    form::{Entries, Mode, Problem, broken, create, sign_in},
+    form::{Entries, Mode, Problem, broken, create, sign_in, sign_out},
     network, on, round,
 };
 use crate::{
@@ -84,11 +84,17 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> Result<(), Problem> {
         let remembered = self.is_remembered();
-        match start {
+        let result = match start {
             Start::Created(link, first) => self.vault.start_sync(link, first),
-            Start::SignedIn(account, link) => self.vault.join(account, link, name),
-        }
-        .map_err(broken)?;
+            Start::SignedIn(account, link) => {
+                let result = self.vault.join(account, link.clone(), name);
+                if result.is_err() {
+                    in_background::<()>(move |_| sign_out(&link));
+                }
+                result
+            }
+        };
+        result.map_err(broken)?;
         self.keep_key(remembered, window, cx);
         self.sync.status = SyncStatus::Waiting;
         self.refresh_settings(cx);
@@ -130,12 +136,7 @@ impl Workspace {
             window.push_notification(error.to_string(), cx);
             return;
         }
-        // Without a connection, the server keeps a token that nobody has any more.
-        in_background::<()>(move |_| {
-            if let Ok(server) = Server::new(&link.server) {
-                let _ = server.sign_out(link.token.expose(), link.device);
-            }
-        });
+        in_background::<()>(move |_| sign_out(&link));
     }
 
     fn forget_account(&mut self, cx: &mut Context<Self>) -> Result<(), VaultError> {

@@ -21,7 +21,7 @@ use uuid::Uuid;
 use crate::{
     background::ask,
     device::Device,
-    sync::form::{Entries, Mode, SyncForm, broken, sign_in},
+    sync::form::{Entries, Mode, SyncForm, broken, sign_in, sign_out},
     ui,
 };
 
@@ -187,7 +187,10 @@ impl Gate {
         let (path, name) = (self.path.clone(), self.store.computer());
         let work = ask(move || {
             let (account, link) = sign_in(&entries, Uuid::new_v4())?;
-            Vault::create_from(&path, account, link, &name).map_err(broken)
+            Vault::create_from(&path, account, link.clone(), &name).map_err(|error| {
+                sign_out(&link);
+                broken(error)
+            })
         });
         cx.spawn_in(window, async move |this, cx| {
             let result = work

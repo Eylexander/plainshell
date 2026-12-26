@@ -199,3 +199,19 @@ async fn the_first_screens_fit_the_smallest_window(cx: &mut TestAppContext) {
     h.click("gate-sync");
     assert!(h.visible("gate-create") && h.visible("sync-server"));
 }
+
+#[gpui_kit::test]
+async fn a_computer_that_cannot_save_the_vault_is_signed_out_again(cx: &mut TestAppContext) {
+    let server = SyncServer::open();
+    let other = Computer::first(server.client(), ACCOUNT_PASSWORD, &[]);
+    // A folder in the way makes saving fail.
+    let mut h = Harness::start(cx, |path, _| {
+        std::fs::create_dir(path.with_extension("vault.tmp")).unwrap();
+    })
+    .await;
+    h.click("gate-sync");
+    sign_in(&mut h, &server.address(), ACCOUNT_PASSWORD);
+    h.wait_shown("sync-password-error");
+    let computers = server.client().devices(&other.token()).unwrap();
+    assert_eq!(computers.len(), 1);
+}

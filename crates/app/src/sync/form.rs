@@ -246,8 +246,20 @@ pub(crate) fn sign_in(entries: &Entries, device: Uuid) -> Result<(Account, Link)
     let proof = prepared.proof();
     let answer = server.sign_in(&entries.account, proof.expose(), device);
     let answer = answer.map_err(refused)?;
-    let account = prepared.open(&answer.data).map_err(broken)?;
-    Ok((account, link(&server, entries, device, answer.token)))
+    let link = link(&server, entries, device, answer.token);
+    let account = prepared.open(&answer.data).map_err(|error| {
+        sign_out(&link);
+        broken(error)
+    })?;
+    Ok((account, link))
+}
+
+/// For a computer that does not sync after all. Without a connection, the server keeps a token
+/// that nobody has any more. Blocks, so it runs in the background.
+pub(crate) fn sign_out(link: &Link) {
+    if let Ok(server) = Server::new(&link.server) {
+        let _ = server.sign_out(link.token.expose(), link.device);
+    }
 }
 
 /// Creates an account with `first`, the vault as it is now. Blocks, so it runs in the background.
