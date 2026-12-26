@@ -1,4 +1,5 @@
 mod file;
+mod merge;
 mod model;
 mod sync;
 

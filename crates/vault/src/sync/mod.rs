@@ -1,6 +1,9 @@
 //! Keeping the vaults of several computers the same, through a server that cannot read them. The
 //! network is not a concern of this crate.
 
+#[allow(dead_code)] // Until vaults sync, only the tests use it.
+pub(crate) mod merge;
+
 use crate::{
     Secret, VaultError,
     crypto::{self, DataKey, KdfSettings, Proof, START_LEN},

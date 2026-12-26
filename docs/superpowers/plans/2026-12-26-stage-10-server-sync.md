@@ -116,7 +116,7 @@ The result has R's order, then what only L has. Afterwards, every host whose key
 
 Before merging with `base` unknown, items of L that match one of R under another ID take R's: hosts by name, address (any case), port and username; keys by fingerprint; snippets by name and command. Hosts of L that use such a key follow it.
 
-- [ ] Write failing tests, one per row of the table, for hosts and once for each other kind, and:
+- [x] Write failing tests, one per row of the table, for hosts and once for each other kind, and:
   - `a_clock_that_is_ahead_does_not_always_win`: L changed at `now + 1 year`, R at `now`: R wins
   - `a_used_key_comes_back`: L deleted the key, R has a new host with it: key and host are there
   - `two_vaults_become_one`: the same host, key and snippet under different IDs, plus one own host each: 3 hosts, 1 key, 1 snippet, and every `Auth::Key` is among `keys`
@@ -124,10 +124,10 @@ Before merging with `base` unknown, items of L that match one of R under another
   - `order_does_not_matter`: the same items reversed are `same`, and `merge` of them is `same` as both
   - `merging_is_stable`: `merge(Some(&r), &m, &r, now)` is `same` as `m`, for `m` from each test above
   - `stamp` marks added and changed items only
-- [ ] `cargo test -p plainshell-vault merge` fails
-- [ ] Implement with one generic function over `trait Item { fn id(&self) -> String; }`
-- [ ] The tests pass
-- [ ] Commit: "Merge the changes of two computers"
+- [x] `cargo test -p plainshell-vault merge` fails
+- [x] Implement with one generic function over `trait Item { fn id(&self) -> String; }`
+- [x] The tests pass
+- [x] Commit: "Merge the changes of two computers"
 
 ### Task 3: A vault that syncs
 **Files:** modify `crates/vault/src/{model,file,lib}.rs`, `crates/vault/src/sync/mod.rs`; test in `crates/vault/src/tests/sync.rs`
