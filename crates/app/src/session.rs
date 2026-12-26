@@ -3,7 +3,7 @@
 use std::{path::PathBuf, rc::Rc};
 
 use gpui_kit::{
-    AnyElement, Context, Entity, IntoElement, Render, Subscription, Window,
+    AnyElement, App, Context, Entity, IntoElement, Render, Subscription, Window,
     component::{StyledExt, WindowExt},
     div,
     prelude::*,
@@ -29,6 +29,14 @@ enum Screen {
 }
 
 impl Session {
+    /// Whether the app is talking to the sync server.
+    pub fn is_syncing(&self, cx: &App) -> bool {
+        match &self.screen {
+            Screen::Unlocked(workspace) => workspace.read(cx).is_syncing(),
+            _ => false,
+        }
+    }
+
     pub fn new(
         path: PathBuf,
         device: Rc<dyn Device>,

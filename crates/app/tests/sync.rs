@@ -4,7 +4,7 @@ use std::{
     fs,
     io::ErrorKind,
     net::{SocketAddr, TcpListener},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use common::{
@@ -31,11 +31,20 @@ fn notes(h: &mut Harness) -> usize {
     h.ui(|window, cx| window.notifications(cx).len())
 }
 
-/// Lets threads finish what they should not do.
+/// Lets threads finish, also those that do what they should not.
 fn linger(h: &mut Harness) {
-    for _ in 0..20 {
+    let start = Instant::now();
+    loop {
         std::thread::sleep(Duration::from_millis(5));
         h.settle();
+        let time = start.elapsed();
+        // Under load, a round can take much longer than usual.
+        let syncing = h
+            .session
+            .read_with(&h.cx, |session, cx| session.is_syncing(cx));
+        if time > Duration::from_millis(100) && (!syncing || time > Duration::from_secs(30)) {
+            return;
+        }
     }
 }
 
