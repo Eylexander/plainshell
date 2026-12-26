@@ -1,49 +1,10 @@
-use std::{fs, path::PathBuf, time::Instant};
+use std::{fs, time::Instant};
 
-use super::{host, secret};
+use super::{Fixture, PASSWORD, host, secret};
 use crate::{
-    Auth, Secret, Vault, VaultError,
+    Secret, Vault, VaultError,
     crypto::{KdfSettings, PREFIX_LEN},
 };
-
-const PASSWORD: &str = "correct horse battery";
-
-struct Fixture {
-    _dir: tempfile::TempDir,
-    path: PathBuf,
-}
-
-impl Fixture {
-    fn new() -> Self {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("plainshell.vault");
-        Self { _dir: dir, path }
-    }
-
-    /// A vault with one host, using weak settings so tests stay fast.
-    fn create(&self) -> Vault {
-        let mut vault =
-            Vault::create_with(&self.path, &secret(PASSWORD), KdfSettings::FAST).unwrap();
-        vault
-            .update(|c| {
-                let mut h = host("very-secret-host");
-                h.auth = Auth::Password(Some(secret("hunter2-hunter2")));
-                c.upsert_host(h);
-            })
-            .unwrap();
-        vault
-    }
-
-    fn sibling(&self, suffix: &str) -> PathBuf {
-        let mut name = self.path.clone().into_os_string();
-        name.push(suffix);
-        name.into()
-    }
-
-    fn open(&self, password: &str) -> Result<Vault, VaultError> {
-        Vault::open(&self.path, &secret(password))
-    }
-}
 
 #[test]
 fn round_trip() {

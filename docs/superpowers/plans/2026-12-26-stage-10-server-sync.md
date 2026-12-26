@@ -60,16 +60,16 @@ pub enum SyncError { WrongPassword, WeakServer, Damaged, NewerVersion, Vault(Vau
 ```
 The proof is HKDF-SHA256 of the Argon2id result, no salt, info `plainshell sync proof v1`, 32 bytes. `wrap` and `unwrap` give the password key back too, so nothing is derived twice. `Vault::password_change` notes whether the vault syncs (from Task 3 on), and `prepare` then wants 12 characters too.
 
-- [ ] Write failing tests in `tests/sync.rs`:
+- [x] Write failing tests in `tests/sync.rs`:
   - `the_proof_is_the_same_on_both_sides`: `vault.password_change().proof(pw) == SignIn::prepare(&file[..START_LEN], pw).proof()`, and another password gives another proof
   - `the_proof_is_not_the_key`: the proof's bytes do not decrypt the wrapped data key
   - `a_server_cannot_ask_for_less`: starts with 8 KiB memory, or 1 pass, give `WeakServer`; more than 1 GiB gives `Damaged`; 39 or 41 bytes give `Damaged`
   - `a_wrong_password_gives_no_proof`: `PasswordChange::proof` returns `WrongPassword`
   - `sync_wants_a_longer_password`: `PasswordChange::proof` with the right password of 11 characters gives `VaultError::ShortForSync`, whose text is "Sync needs a master password of at least 12 characters. Change it first."
-- [ ] `cargo test -p plainshell-vault sync` fails to compile
-- [ ] Implement. Let the tests lower the minimum through a `pub(crate)` parameter, not through a public one
-- [ ] `cargo test -p plainshell-vault` passes, including the fixture `v1.vault`
-- [ ] Commit: "Prove knowing the master password without sending it"
+- [x] `cargo test -p plainshell-vault sync` fails to compile
+- [x] Implement. Let the tests lower the minimum through a `pub(crate)` parameter, not through a public one
+- [x] `cargo test -p plainshell-vault` passes, including the fixture `v1.vault`
+- [x] Commit: "Prove knowing the master password without sending it"
 
 ### Task 2: Merging
 **Files:** create `crates/vault/src/sync/merge.rs`; test in `crates/vault/src/tests/merge.rs`

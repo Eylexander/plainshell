@@ -1,12 +1,14 @@
 //! The vault file layout and its encryption. See the stage 2 plan for the byte table.
 
-use std::fmt;
+use std::fmt::{self, Write};
 
 use argon2::{Algorithm, Argon2, Params, Version};
 use chacha20poly1305::{
     KeyInit, XChaCha20Poly1305, XNonce,
     aead::{Aead, Payload},
 };
+use hkdf::Hkdf;
+use sha2::Sha256;
 use zeroize::Zeroizing;
 
 use crate::{Secret, VaultError};
@@ -20,13 +22,26 @@ const KEY_LEN: usize = 32;
 const SETTINGS_AT: usize = 12;
 const SALT_AT: usize = 24;
 const KEY_NONCE_AT: usize = 40;
-const WRAPPED_KEY_AT: usize = KEY_NONCE_AT + NONCE_LEN;
+pub(crate) const WRAPPED_KEY_AT: usize = KEY_NONCE_AT + NONCE_LEN;
+/// What a server may know to let someone sign in: the magic bytes, the version, the settings and
+/// the salt.
+pub const START_LEN: usize = KEY_NONCE_AT;
 /// Everything before the contents nonce.
 pub(crate) const PREFIX_LEN: usize = WRAPPED_KEY_AT + KEY_LEN + TAG_LEN;
 const CONTENTS_AT: usize = PREFIX_LEN + NONCE_LEN;
 
 /// The start of the file: settings and the encrypted data key.
 pub(crate) type Prefix = [u8; PREFIX_LEN];
+
+/// Shows a sync server that someone knows the master password. It cannot decrypt anything.
+#[derive(Debug)]
+pub struct Proof(Secret);
+
+impl Proof {
+    pub fn expose(&self) -> &str {
+        self.0.expose()
+    }
+}
 
 /// The random key that encrypts the vault contents.
 #[derive(Clone, PartialEq, Eq)]
@@ -77,13 +92,18 @@ impl KdfSettings {
     };
 
     /// Limits that stop an altered file from exhausting memory or time.
-    fn is_reasonable(self) -> bool {
+    pub(crate) fn is_reasonable(self) -> bool {
         self.memory_kib <= 1024 * 1024 && self.passes <= 16 && self.lanes <= 16
     }
 
-    pub(crate) fn read(prefix: &Prefix) -> Self {
+    pub(crate) fn is_at_least(self, least: Self) -> bool {
+        self.memory_kib >= least.memory_kib && self.passes >= least.passes
+    }
+
+    /// From a prefix or the start of one.
+    pub(crate) fn read(start: &[u8]) -> Self {
         let number = |at: usize| {
-            let bytes = prefix[at..at + 4].try_into().expect("four bytes");
+            let bytes = start[at..at + 4].try_into().expect("four bytes");
             u32::from_le_bytes(bytes)
         };
         Self {
@@ -93,7 +113,7 @@ impl KdfSettings {
         }
     }
 
-    fn derive(self, password: &Secret, salt: &[u8]) -> Result<DataKey, VaultError> {
+    pub(crate) fn derive(self, password: &Secret, salt: &[u8]) -> Result<DataKey, VaultError> {
         let params = Params::new(self.memory_kib, self.passes, self.lanes, Some(KEY_LEN))
             .map_err(|_| VaultError::Damaged)?;
         let mut key = Zeroizing::new([0; KEY_LEN]);
@@ -104,12 +124,13 @@ impl KdfSettings {
     }
 }
 
-/// Encrypts `data_key` with `password`, using a fresh salt.
+/// Encrypts `data_key` with `password`, using a fresh salt. Also gives the key that the password
+/// turned into.
 pub(crate) fn wrap(
     password: &Secret,
     settings: KdfSettings,
     data_key: &DataKey,
-) -> Result<Prefix, VaultError> {
+) -> Result<(Prefix, DataKey), VaultError> {
     let mut prefix = [0; PREFIX_LEN];
     prefix[..8].copy_from_slice(MAGIC);
     prefix[8..12].copy_from_slice(&VERSION.to_le_bytes());
@@ -131,15 +152,32 @@ pub(crate) fn wrap(
         &prefix[..KEY_NONCE_AT],
     )?;
     prefix[WRAPPED_KEY_AT..].copy_from_slice(&wrapped);
-    Ok(prefix)
+    Ok((prefix, password_key))
+}
+
+/// The key that a password turns into. Slow on purpose.
+pub(crate) fn password_key(start: &[u8], password: &Secret) -> Result<DataKey, VaultError> {
+    KdfSettings::read(start).derive(password, &start[SALT_AT..START_LEN])
+}
+
+/// Independent of the key itself, so whoever has it is no closer to the key.
+pub(crate) fn proof(password_key: &DataKey) -> Proof {
+    let mut proof = Zeroizing::new([0; 32]);
+    Hkdf::<Sha256>::new(None, password_key.as_bytes())
+        .expand(b"plainshell sync proof v1", proof.as_mut())
+        .expect("the length is allowed");
+    // Of the right size from the start, because growing would leave copies behind.
+    let mut text = String::with_capacity(2 * proof.len());
+    for byte in proof.iter() {
+        write!(text, "{byte:02x}").expect("writing to text cannot fail");
+    }
+    Proof(Secret::new(text))
 }
 
 /// Recovers the data key. A wrong password and an altered prefix look the same.
-pub(crate) fn unwrap(prefix: &Prefix, password: &Secret) -> Result<DataKey, VaultError> {
-    let settings = KdfSettings::read(prefix);
-    let password_key = settings.derive(password, &prefix[SALT_AT..KEY_NONCE_AT])?;
+pub(crate) fn unwrap(prefix: &Prefix, password_key: &DataKey) -> Result<DataKey, VaultError> {
     let key = decrypt(
-        &password_key,
+        password_key,
         &prefix[KEY_NONCE_AT..WRAPPED_KEY_AT],
         &prefix[WRAPPED_KEY_AT..],
         &prefix[..KEY_NONCE_AT],
@@ -148,17 +186,22 @@ pub(crate) fn unwrap(prefix: &Prefix, password: &Secret) -> Result<DataKey, Vaul
     DataKey::from_bytes(&key).ok_or(VaultError::Damaged)
 }
 
-/// Checks the fixed fields and splits the file into prefix, nonce and contents.
-pub(crate) fn parse(file: &[u8]) -> Result<(Prefix, &[u8], &[u8]), VaultError> {
+/// Checks the magic bytes and the version.
+pub(crate) fn check_start(file: &[u8]) -> Result<(), VaultError> {
     let version = file.get(8..12).ok_or(VaultError::Damaged)?;
     if &file[..8] != MAGIC {
         return Err(VaultError::Damaged);
     }
     match u32::from_le_bytes(version.try_into().expect("four bytes")) {
-        VERSION => {}
-        newer if newer > VERSION => return Err(VaultError::NewerVersion),
-        _ => return Err(VaultError::Damaged),
+        VERSION => Ok(()),
+        newer if newer > VERSION => Err(VaultError::NewerVersion),
+        _ => Err(VaultError::Damaged),
     }
+}
+
+/// Checks the fixed fields and splits the file into prefix, nonce and contents.
+pub(crate) fn parse(file: &[u8]) -> Result<(Prefix, &[u8], &[u8]), VaultError> {
+    check_start(file)?;
     if file.len() < CONTENTS_AT + TAG_LEN {
         return Err(VaultError::Damaged);
     }
@@ -196,7 +239,12 @@ fn encrypt(key: &DataKey, nonce: &[u8], msg: &[u8], aad: &[u8]) -> Result<Vec<u8
         .map_err(|_| VaultError::Io(std::io::Error::other("encryption failed")))
 }
 
-fn decrypt(key: &DataKey, nonce: &[u8], msg: &[u8], aad: &[u8]) -> Option<Zeroizing<Vec<u8>>> {
+pub(crate) fn decrypt(
+    key: &DataKey,
+    nonce: &[u8],
+    msg: &[u8],
+    aad: &[u8],
+) -> Option<Zeroizing<Vec<u8>>> {
     let nonce: [u8; NONCE_LEN] = nonce.try_into().ok()?;
     let plain = cipher(key).decrypt(&XNonce::from(nonce), Payload { msg, aad });
     plain.ok().map(Zeroizing::new)

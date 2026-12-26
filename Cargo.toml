@@ -28,6 +28,7 @@ csv = "1.4.0"
 directories = "6.0.0"
 jiff = "1.1.1"
 getrandom = "0.4.4"
+hkdf = "0.13.0"
 keyring = "4.2.0"
 # Not used directly. This lets russh read keys that macOS or Windows encrypted, which still
 # involves SHA-1.

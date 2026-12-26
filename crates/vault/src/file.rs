@@ -8,10 +8,12 @@ use zeroize::Zeroizing;
 
 use crate::{
     Contents, Secret,
-    crypto::{self, DataKey, KdfSettings, Prefix},
+    crypto::{self, DataKey, KdfSettings, Prefix, Proof},
 };
 
 pub const MIN_PASSWORD_CHARS: usize = 8;
+/// A sync server has a copy of the vault, which could be stolen there and guessed at.
+pub const MIN_SYNC_PASSWORD_CHARS: usize = 12;
 
 /// Messages are shown to the user as they are.
 #[derive(Debug, thiserror::Error)]
@@ -30,6 +32,11 @@ pub enum VaultError {
     NotFound,
     #[error("Use at least {MIN_PASSWORD_CHARS} characters.")]
     WeakPassword,
+    #[error(
+        "Sync needs a master password of at least {MIN_SYNC_PASSWORD_CHARS} characters. Change it \
+         first."
+    )]
+    ShortForSync,
     #[error("The vault could not be read or saved: {0}")]
     Io(#[from] io::Error),
 }
@@ -77,7 +84,7 @@ impl Vault {
         let key = DataKey::generate()?;
         let vault = Self {
             path: path.into(),
-            prefix: crypto::wrap(password, settings, &key)?,
+            prefix: crypto::wrap(password, settings, &key)?.0,
             key,
             contents: Contents::default(),
             _lock: lock,
@@ -87,7 +94,9 @@ impl Vault {
     }
 
     pub fn open(path: &Path, password: &Secret) -> Result<Self, VaultError> {
-        Self::open_using(path, |prefix| crypto::unwrap(prefix, password))
+        Self::open_using(path, |prefix| {
+            crypto::unwrap(prefix, &crypto::password_key(prefix, password)?)
+        })
     }
 
     /// Opens without the master password, using a key from [`crate::remember`].
@@ -197,16 +206,45 @@ pub struct PasswordChange(Prefix);
 pub struct NewPassword {
     prefix: Prefix,
     key: DataKey,
+    old_proof: Proof,
+    new_proof: Proof,
+}
+
+impl NewPassword {
+    /// Shows a sync server that the user knew the password before.
+    pub fn old_proof(&self) -> &Proof {
+        &self.old_proof
+    }
+
+    pub fn new_proof(&self) -> &Proof {
+        &self.new_proof
+    }
 }
 
 impl PasswordChange {
     /// Checks both passwords. Slow on purpose.
     pub fn prepare(&self, current: &Secret, new: &Secret) -> Result<NewPassword, VaultError> {
-        crypto::unwrap(&self.0, current)?;
+        let old = crypto::password_key(&self.0, current)?;
+        crypto::unwrap(&self.0, &old)?;
         check_strength(new)?;
         let key = DataKey::generate()?;
-        let prefix = crypto::wrap(new, KdfSettings::read(&self.0), &key)?;
-        Ok(NewPassword { prefix, key })
+        let (prefix, password_key) = crypto::wrap(new, KdfSettings::read(&self.0), &key)?;
+        Ok(NewPassword {
+            prefix,
+            key,
+            old_proof: crypto::proof(&old),
+            new_proof: crypto::proof(&password_key),
+        })
+    }
+
+    /// Shows a sync server that the user knows the password. Slow on purpose.
+    pub fn proof(&self, password: &Secret) -> Result<Proof, VaultError> {
+        let key = crypto::password_key(&self.0, password)?;
+        crypto::unwrap(&self.0, &key)?;
+        if password.expose().chars().count() < MIN_SYNC_PASSWORD_CHARS {
+            return Err(VaultError::ShortForSync);
+        }
+        Ok(crypto::proof(&key))
     }
 }
 
