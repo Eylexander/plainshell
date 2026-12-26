@@ -4,6 +4,7 @@ mod find;
 mod grid;
 mod lines;
 mod mouse;
+mod title;
 mod view;
 
 pub use grid::{FONT, color};

@@ -12,7 +12,7 @@ use gpui_kit::{
 use plainshell_vault::Vault;
 
 use crate::{
-    actions::CloseWindow, device::Device, gate::Gate, settings::Settings, theme, ui,
+    NAME, actions::CloseWindow, device::Device, gate::Gate, settings::Settings, theme, ui,
     workspace::Workspace,
 };
 
@@ -110,6 +110,7 @@ impl Session {
     /// Drops the vault, which wipes its keys and releases the file.
     fn lock(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.screen = Screen::Locked(Self::gate(&self.path, &self.device, window, cx));
+        window.set_window_title(NAME);
         cx.notify();
     }
 }

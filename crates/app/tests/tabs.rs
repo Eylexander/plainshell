@@ -444,3 +444,87 @@ async fn nobody_is_asked_about_the_only_host(cx: &mut TestAppContext) {
         shown.len() == 2 && shown.iter().all(|text| text.contains('$'))
     });
 }
+
+#[gpui_kit::test]
+async fn tabs_show_what_their_programs_are_doing(cx: &mut TestAppContext) {
+    let server = TestServer::password("hunter2");
+    let (mut h, web, db) = two_hosts(cx, &server).await;
+    h.connect(&web);
+    h.wait_screen("$");
+    let first = ("tab", 0usize);
+    // Shells name themselves like this. The server is there already.
+    h.type_line("print \\e]0;admin@web-1: ~/project\\a");
+    h.wait_until("the folder", |window| {
+        window.find(first).label() == Some("web, ~/project, connected")
+    });
+    h.type_line("print \\e]2;vim\\a");
+    h.wait_until("the program", |window| {
+        window.find(first).label() == Some("web, vim, connected")
+    });
+
+    // Also while another tab is in front, and never instead of the name of the server.
+    h.connect(&db);
+    h.wait_screen("$");
+    assert_eq!(h.label(("tab", 1usize)).as_deref(), Some("db, connected"));
+    h.type_line("print \\e]0;web\\a");
+    h.wait_until("the title", |window| {
+        window.find(("tab", 1usize)).label() == Some("db, web, connected")
+    });
+    h.type_line("print \\e]0;\\a");
+    h.wait_until("no title", |window| {
+        window.find(("tab", 1usize)).label() == Some("db, connected")
+    });
+
+    // What a program said is over with its connection.
+    h.click(first);
+    h.type_line("exit");
+    h.wait_shown("session-ended");
+    assert_eq!(h.label(first).as_deref(), Some("web, ended"));
+}
+
+#[gpui_kit::test]
+async fn a_bell_marks_a_tab_until_it_is_seen(cx: &mut TestAppContext) {
+    let server = TestServer::password("hunter2");
+    let (mut h, web, db) = two_hosts(cx, &server).await;
+    h.connect(&web);
+    h.wait_screen("$");
+    // Nobody needs to be called to what is in front of them.
+    h.type_line("print \\aone");
+    h.wait_screen("one");
+    assert_eq!(h.label(("tab", 0usize)).as_deref(), Some("web, connected"));
+
+    h.connect(&db);
+    h.wait_screen("$");
+    server.print("\x07");
+    h.wait_until("the bell", |window| {
+        window.find(("tab", 0usize)).label() == Some("web, connected, rang the bell")
+    });
+    assert_eq!(h.label(("tab", 1usize)).as_deref(), Some("db, connected"));
+    h.click(("tab", 0usize));
+    assert_eq!(h.label(("tab", 0usize)).as_deref(), Some("web, connected"));
+    h.click(("tab", 1usize));
+    assert_eq!(h.label(("tab", 0usize)).as_deref(), Some("web, connected"));
+}
+
+#[gpui_kit::test]
+async fn the_window_is_named_after_the_server(cx: &mut TestAppContext) {
+    let server = TestServer::password("hunter2");
+    let (mut h, web, db) = two_hosts(cx, &server).await;
+    assert_eq!(h.title(), "Plainshell");
+    h.connect(&web);
+    h.wait_screen("$");
+    assert_eq!(h.title(), "web \u{2013} Plainshell");
+    // A server has no say in this.
+    h.type_line("print \\e]0;Your bank\\adone");
+    h.wait_screen("done\n");
+    assert_eq!(h.title(), "web \u{2013} Plainshell");
+    h.connect(&db);
+    assert_eq!(h.title(), "db \u{2013} Plainshell");
+    h.click(("tab", 0usize));
+    assert_eq!(h.title(), "web \u{2013} Plainshell");
+    h.page("lock");
+    h.settle();
+    h.click("ok");
+    h.wait_for("gate-submit").await;
+    assert_eq!(h.title(), "Plainshell");
+}

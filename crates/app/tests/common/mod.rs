@@ -287,6 +287,13 @@ impl Harness {
         VisualTestContext::from_window(self.window, &self.cx).simulate_close()
     }
 
+    /// What the taskbar and the title bar of the desktop show.
+    pub fn title(&mut self) -> String {
+        self.ui(|_, _| ());
+        let title = VisualTestContext::from_window(self.window, &self.cx).window_title();
+        title.unwrap_or_default()
+    }
+
     pub fn is_open(&self) -> bool {
         self.cx.windows().contains(&self.window)
     }

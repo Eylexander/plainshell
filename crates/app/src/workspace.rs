@@ -62,6 +62,8 @@ pub struct Workspace {
     /// The first tab, and the items of the menu.
     pub(crate) home: FocusHandle,
     pub(crate) menu: [FocusHandle; MENU],
+    /// What the title bar of the desktop shows now.
+    title: String,
     /// Has the keyboard when nothing else does, so that shortcuts always work.
     idle: FocusHandle,
     _search_changed: Subscription,
@@ -108,6 +110,8 @@ pub(crate) enum Destination {
     Tabs,
     /// The tab at this place.
     ShowTab(usize),
+    /// Something that is open.
+    Show(EntityId),
     NewHost,
     Host(HostId),
     Connect(HostId),
@@ -188,6 +192,7 @@ impl Workspace {
             strip: ScrollHandle::new(),
             home: cx.focus_handle().tab_stop(true),
             menu: std::array::from_fn(|_| cx.focus_handle().tab_stop(true)),
+            title: String::new(),
             idle,
             _search_changed,
             _focus_lost,
@@ -243,6 +248,7 @@ impl Workspace {
             Destination::Tabs if !self.has_tabs() => self.go(Destination::Hosts, window, cx),
             Destination::Tabs => self.show_tab(self.tab, window, cx),
             Destination::ShowTab(at) => self.show_tab(at, window, cx),
+            Destination::Show(id) => self.show_view(id, window, cx),
             Destination::NewHost => self.open_form(None, window, cx),
             Destination::Host(id) => self.open_form(Some(id), window, cx),
             Destination::Connect(id) => {
@@ -652,6 +658,11 @@ impl Workspace {
 
 impl Render for Workspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let title = self.window_title(cx);
+        if self.title != title {
+            window.set_window_title(&title);
+            self.title = title;
+        }
         let page = match &self.page {
             Page::Tab => None,
             Page::Hosts => Some(self.hosts_page(window, cx)),

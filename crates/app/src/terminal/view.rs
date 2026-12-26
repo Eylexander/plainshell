@@ -2,7 +2,10 @@
 
 use std::{
     ops::Range,
-    sync::{Arc, Mutex, PoisonError},
+    sync::{
+        Arc, Mutex, PoisonError,
+        atomic::{AtomicBool, Ordering::Relaxed},
+    },
     time::Instant,
 };
 
@@ -27,6 +30,7 @@ use super::{
     find::FindBar,
     grid::{Cells, Grid, color},
     mouse::{Mouse, modifiers},
+    title,
 };
 use crate::{
     actions::{
@@ -51,6 +55,8 @@ pub struct TerminalView {
     feeder: Option<Feeder>,
     shared: Arc<Shared>,
     wake: Sender<()>,
+    /// What the program in the terminal says it is doing.
+    title: Option<SharedString>,
     marked: String,
     pub(super) mouse: Mouse,
     pub(super) find: Option<FindBar>,
@@ -65,6 +71,9 @@ struct Shared {
     replier: Mutex<Option<Replier>>,
     /// Text the server put on the clipboard, until the interface picks it up.
     copied: Mutex<Option<String>>,
+    /// The name that the program gave its window, or took back, until the interface picks it up.
+    title: Mutex<Option<Option<String>>>,
+    rang: AtomicBool,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -128,15 +137,14 @@ impl TerminalView {
                     }
                 }
                 Notice::Copy(text) => *lock(&shared.copied) = Some(text),
-                Notice::Title(_) | Notice::Bell => {}
+                Notice::Title(title) => *lock(&shared.title) = Some(title),
+                Notice::Bell => shared.rang.store(true, Relaxed),
             }
         });
         cx.spawn(async move |this, cx| {
             while woken.recv().await.is_ok() {
                 let shown = this.update(cx, |this, cx| {
-                    if let Some(text) = lock(&this.shared.copied).take() {
-                        cx.write_to_clipboard(ClipboardItem::new_string(text));
-                    }
+                    this.pick_up(cx);
                     cx.notify();
                 });
                 if shown.is_err() {
@@ -173,6 +181,7 @@ impl TerminalView {
             feeder: Some(feeder),
             shared,
             wake,
+            title: None,
             marked: String::new(),
             mouse: Mouse::default(),
             find: None,
@@ -180,6 +189,31 @@ impl TerminalView {
             split: false,
             _events,
         }
+    }
+
+    /// Takes what the connection's threads have left for the interface.
+    fn pick_up(&mut self, cx: &mut Context<Self>) {
+        if let Some(text) = lock(&self.shared.copied).take() {
+            cx.write_to_clipboard(ClipboardItem::new_string(text));
+        }
+        let title = lock(&self.shared.title).take();
+        if let Some(title) = title {
+            self.set_title(title.as_deref().and_then(title::clean), cx);
+        }
+        if self.shared.rang.swap(false, Relaxed) {
+            cx.emit(SessionEvent::Bell);
+        }
+    }
+
+    fn set_title(&mut self, title: Option<SharedString>, cx: &mut Context<Self>) {
+        if self.title != title {
+            self.title = title;
+            cx.emit(SessionEvent::Changed);
+        }
+    }
+
+    pub fn title(&self) -> Option<SharedString> {
+        self.title.clone()
     }
 
     /// Whether closing this would end a connection.
@@ -258,6 +292,8 @@ impl TerminalView {
         if !self.is_open(cx) {
             self.shell = None;
             *lock(&self.shared.replier) = None;
+            *lock(&self.shared.title) = None;
+            self.title = None;
         }
         self.marked.clear();
         // Someone looking for text can go on while the terminal stays in view.

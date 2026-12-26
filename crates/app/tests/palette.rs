@@ -335,3 +335,32 @@ async fn questions_and_the_locked_screen_ignore_it(cx: &mut TestAppContext) {
     h.settle();
     assert!(!h.exists("command"));
 }
+
+#[gpui_kit::test]
+async fn open_tabs_can_be_found_by_what_they_do(cx: &mut TestAppContext) {
+    let server = TestServer::password("hunter2");
+    let (mut h, web) = start(cx, &server, &[]).await;
+    h.palette();
+    assert!(!h.offers("Tab 1: web"));
+    h.press("escape");
+    h.settle();
+    connect(&mut h, &web);
+    h.type_line("print \\e]0;backup\\aone");
+    h.wait_screen("one\n");
+    h.connect(&web);
+    h.wait_screen("$");
+    h.page("keys");
+
+    h.palette();
+    // The saved server still comes first, so Enter opens a new connection as before.
+    h.pick("Tab 1: web, backup");
+    h.wait_screen("one\n");
+    assert_eq!(server.open_connections(), 2);
+    h.palette();
+    h.ui(|window, cx| window.input("backup", cx));
+    h.settle();
+    h.press("enter");
+    h.settle();
+    h.wait_screen("one\n");
+    assert_eq!(server.open_connections(), 2);
+}

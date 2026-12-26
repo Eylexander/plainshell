@@ -337,6 +337,7 @@ impl Workspace {
                             Destination::Connect,
                         ),
                     ),
+                    ("Open tabs", self.open_tabs(cx)),
                     ("Snippets", snippets()),
                     ("Actions", self.actions(cx)),
                     (
@@ -348,7 +349,11 @@ impl Workspace {
                         ),
                     ),
                 ];
-                ("Search hosts, snippets and actions".into(), None, groups)
+                (
+                    "Search hosts, tabs, snippets and actions".into(),
+                    None,
+                    groups,
+                )
             }
             Show::Snippets => {
                 let new = Entry::new("New snippet", IconName::Plus, Destination::NewSnippet);
@@ -371,6 +376,15 @@ impl Workspace {
             brief: matches!(show, Show::Snippet(_) | Show::Beside(..)),
             groups,
         }
+    }
+
+    fn open_tabs(&self, cx: &App) -> Vec<Entry> {
+        self.views()
+            .map(|(tab, view)| {
+                let label = format!("Tab {}: {}", tab + 1, view.description(cx));
+                Entry::new(label, view.icon(), Destination::Show(view.id()))
+            })
+            .collect()
     }
 
     /// What splitting the terminal used last has to ask.

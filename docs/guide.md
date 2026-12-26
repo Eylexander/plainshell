@@ -119,6 +119,8 @@ Every connection opens in a tab at the top of the window. **Home**, the first ta
 
 The cursor on a tab tells how its connection is doing: solid amber when connected, an outline while connecting, and red when it failed or was lost.
 
+Next to the name of the server, a tab shows what its program says about itself, usually the folder you are in or what is running. A bell on a tab means that something there wants your attention, for example because a long command ended with `; tput bel`. To go to a tab by name, open the command palette with Ctrl+Shift+P and type a part of what it shows.
+
 To see several servers at once, split the terminal with Ctrl+Shift+E or Ctrl+Shift+O, or from the menu at the right end of the tabs. The app asks what to show there:
 
 - **The same server again** is first in the list, so Enter is enough.
@@ -218,7 +220,7 @@ Everything can be done from the keyboard. Tab moves between buttons and fields, 
 
 | | |
 |---|---|
-| Command palette, for every server, snippet and action | Ctrl+Shift+P |
+| Command palette, for every server, open tab, snippet and action | Ctrl+Shift+P |
 | Copy, paste | Ctrl+Shift+C, Ctrl+Shift+V |
 | Find | Ctrl+Shift+F |
 | Split right, down | Ctrl+Shift+E, Ctrl+Shift+O |

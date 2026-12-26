@@ -12,6 +12,7 @@ use gpui_kit::{
         button::{Button, ButtonVariants},
         dock::{DockArea, DockPlacement, DockSkin, InsertTarget, panel_handle},
         menu::{DropdownMenu, PopupMenu},
+        tooltip::Tooltip,
     },
     div,
     prelude::*,
@@ -21,6 +22,7 @@ use plainshell_ssh::Target;
 use plainshell_vault::HostId;
 
 use crate::{
+    NAME,
     actions::Close,
     connection::{Mark, SessionEvent},
     files::FilesView,
@@ -40,6 +42,8 @@ pub(crate) struct Tab {
     sessions: Vec<Session>,
     /// The one used last.
     last: EntityId,
+    /// A bell rang since the user last looked.
+    rang: bool,
     /// The keyboard is on the tab itself, in the strip.
     focus: FocusHandle,
 }
@@ -149,6 +153,23 @@ impl View {
         }
     }
 
+    /// What the program in it says it is doing.
+    pub fn title(&self, cx: &App) -> Option<SharedString> {
+        match self {
+            Self::Terminal(view) => view.read(cx).title(),
+            _ => None,
+        }
+    }
+
+    /// Its name, and what is going on there.
+    pub fn description(&self, cx: &App) -> SharedString {
+        let name = self.name(cx);
+        match self.title(cx) {
+            Some(title) => format!("{name}, {title}").into(),
+            None => name,
+        }
+    }
+
     pub fn icon(&self) -> IconName {
         match self {
             Self::Terminal(_) => IconName::SquareTerminal,
@@ -225,10 +246,38 @@ impl Workspace {
             return;
         }
         self.tab = at;
+        self.tabs[at].rang = false;
         self.page = Page::Tab;
         self.strip.scroll_to_item(at);
         self.focus_current(window, cx);
         cx.notify();
+    }
+
+    /// Shows something that is open, with the keyboard in it.
+    pub(crate) fn show_view(&mut self, id: EntityId, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(at) = self.tab_of(id) {
+            self.tabs[at].last = id;
+            self.show_tab(at, window, cx);
+        }
+    }
+
+    /// Everything that is open, and in which tab.
+    pub(crate) fn views(&self) -> impl Iterator<Item = (usize, &View)> {
+        let tabs = self.tabs.iter().enumerate();
+        tabs.flat_map(|(at, tab)| tab.sessions.iter().map(move |s| (at, &s.view)))
+    }
+
+    /// Whether this tab is in front.
+    fn is_shown(&self, at: usize) -> bool {
+        at == self.tab && matches!(self.page, Page::Tab)
+    }
+
+    /// What the title bar and the taskbar show. Only names that the user gave.
+    pub(crate) fn window_title(&self, cx: &App) -> String {
+        match self.current_view() {
+            Some(view) if self.is_shown(self.tab) => format!("{} \u{2013} {NAME}", view.name(cx)),
+            _ => NAME.into(),
+        }
     }
 
     /// Gives the keyboard back to what was used last.
@@ -336,6 +385,7 @@ impl Workspace {
                 _skin,
                 sessions: vec![session],
                 last: id,
+                rang: false,
                 focus: cx.focus_handle().tab_stop(true),
             };
             let at = self.tabs.len().min(self.tab + 1);
@@ -349,10 +399,8 @@ impl Workspace {
     /// Terminals and files that could move into the tab with this view, and where they are.
     pub(crate) fn in_other_tabs(&self, id: EntityId) -> impl Iterator<Item = (usize, &View)> {
         let own = self.tab_of(id);
-        let tabs = self.tabs.iter().enumerate();
-        let others = tabs.filter(move |(at, _)| Some(*at) != own);
-        let views = others.flat_map(|(at, tab)| tab.sessions.iter().map(move |s| (at, &s.view)));
-        views.filter(|(_, view)| !matches!(view, View::Run(_)))
+        self.views()
+            .filter(move |(at, view)| Some(*at) != own && !matches!(view, View::Run(_)))
     }
 
     /// Moves something from another tab next to something else. It stays connected.
@@ -462,6 +510,12 @@ impl Workspace {
             SessionEvent::Close => self.close(&view, window, cx),
             SessionEvent::Closed => self.forget(id, window, cx),
             SessionEvent::Changed => cx.notify(),
+            SessionEvent::Bell => {
+                if let Some(at) = self.tab_of(id).filter(|at| !self.is_shown(*at)) {
+                    self.tabs[at].rang = true;
+                    cx.notify();
+                }
+            }
         }
     }
 
@@ -525,7 +579,7 @@ impl Workspace {
         if tree.is_some_and(|tree| tree.find_panel_node(id.into()).is_some()) {
             return;
         }
-        let in_front = at == self.tab && matches!(self.page, Page::Tab);
+        let in_front = self.is_shown(at);
         let tab = &mut self.tabs[at];
         tab.sessions.retain(|s| s.view.id() != id);
         if let Some(other) = tab.sessions.last() {
@@ -637,9 +691,11 @@ impl Workspace {
 
     fn tab_in_strip(&self, at: usize, tab: &Tab, cx: &Context<Self>) -> AnyElement {
         let view = tab.view();
-        let shown = at == self.tab && matches!(self.page, Page::Tab);
-        let (name, mark) = (view.name(cx), view.mark(cx));
-        let label = format!("{name}, {}", mark.words());
+        let shown = self.is_shown(at);
+        let (name, title, mark) = (view.name(cx), view.title(cx), view.mark(cx));
+        let whole = view.description(cx);
+        let rang = if tab.rang { ", rang the bell" } else { "" };
+        let label = format!("{whole}, {}{rang}", mark.words());
         tab_shape(("tab", at).into(), label.into(), shown, &tab.focus, cx)
             .flex_shrink_1()
             .min_w(px(112.))
@@ -659,7 +715,21 @@ impl Workspace {
                     .text_color(cx.theme().muted_foreground),
             )
             .child(div().min_w_0().truncate().child(name))
+            .children(title.map(|title| {
+                div()
+                    .min_w_0()
+                    // The name of the server is the last to be cut off.
+                    .flex_shrink(20.)
+                    .truncate()
+                    .text_color(cx.theme().muted_foreground)
+                    .child(title)
+            }))
             .child(mark.draw(cx))
+            .when(tab.rang, |tab| {
+                let bell = Icon::new(IconName::Bell).small().flex_none();
+                tab.child(bell.text_color(cx.theme().warning))
+            })
+            .tooltip(move |window, cx| Tooltip::new(whole.clone()).build(window, cx))
             .when(shown, |tab| {
                 tab.pr_1().child(div().flex_1()).child(
                     Button::new("close-tab")

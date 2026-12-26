@@ -39,8 +39,10 @@ pub enum SessionEvent {
     Focused,
     Close,
     Closed,
-    /// The connection started, ended or changed.
+    /// The connection started, ended or changed, or its tab has something else to show.
     Changed,
+    /// A program wants to be noticed.
+    Bell,
 }
 
 pub enum ConnectionEvent {

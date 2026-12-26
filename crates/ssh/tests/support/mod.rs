@@ -22,7 +22,7 @@ use tokio::{
     io::{AsyncWriteExt, copy_bidirectional},
     net::TcpListener,
     runtime::Runtime,
-    sync::Notify,
+    sync::{Notify, broadcast},
 };
 
 use sftp::{Disk, Sftp};
@@ -72,6 +72,8 @@ struct Shared {
     log: Mutex<Vec<String>>,
     open: AtomicUsize,
     cut: Notify,
+    /// What every open terminal prints next.
+    news: broadcast::Sender<&'static str>,
     disk: Arc<Disk>,
 }
 
@@ -115,6 +117,7 @@ impl TestServer {
             log: Default::default(),
             open: AtomicUsize::new(0),
             cut: Notify::new(),
+            news: broadcast::Sender::new(16),
             disk: Default::default(),
         });
         runtime.spawn(accept(listener, shared.clone()));
@@ -153,6 +156,11 @@ impl TestServer {
     /// The files it serves.
     pub fn disk(&self) -> &Disk {
         &self.shared.disk
+    }
+
+    /// Prints something in every open terminal, without anyone having typed.
+    pub fn print(&self, text: &'static str) {
+        let _ = self.shared.news.send(text);
     }
 
     /// Breaks every connection without a goodbye.
@@ -503,6 +511,12 @@ async fn shell(channel: Channel<server::Msg>, shared: Arc<Shared>) {
     let (mut reader, writer) = channel.split();
     let mut out = writer.make_writer();
     let _ = out.write_all(b"welcome\r\n$ ").await;
+    let (mut news, mut news_out) = (shared.news.subscribe(), writer.make_writer());
+    tokio::spawn(async move {
+        while let Ok(text) = news.recv().await
+            && news_out.write_all(text.as_bytes()).await.is_ok()
+        {}
+    });
     let mut line = Vec::new();
     let running = Arc::new(AtomicBool::new(false));
     while let Some(message) = reader.wait().await {
@@ -548,6 +562,7 @@ async fn shell(channel: Channel<server::Msg>, shared: Arc<Shared>) {
                         }
                         ("print", text) => {
                             let text = text.replace("\\e", "\x1b").replace("\\n", "\r\n");
+                            let text = text.replace("\\a", "\x07");
                             let _ = out.write_all(text.as_bytes()).await;
                             let _ = out.write_all(b"\r\n$ ").await;
                         }
