@@ -191,7 +191,7 @@ The master password needs at least 12 characters for this. If yours is shorter, 
 
 ### What happens to changes
 
-The app syncs when you open the vault, after every change, and every 5 minutes. Without a connection everything still works, and the changes follow later.
+The app syncs when you open the vault, after every change, when you come back to its window, and every 5 minutes. Without a connection everything still works, and the changes follow later.
 
 If you change something on two computers before they sync, both changes stay. If it was the same server or snippet, the later change counts. If one computer deleted it and the other changed it, it stays.
 

@@ -5,7 +5,10 @@ mod account;
 pub(crate) mod form;
 mod section;
 
-use std::{rc::Rc, time::Duration};
+use std::{
+    rc::Rc,
+    time::{Duration, Instant},
+};
 
 use gpui_kit::component::WindowExt;
 use gpui_kit::{AsyncWindowContext, Context, SharedString, WeakEntity, Window};
@@ -22,6 +25,8 @@ pub(crate) use section::SyncSection;
 
 /// How often to look for changes on other computers.
 const PAUSE: Duration = Duration::from_secs(5 * 60);
+/// How long to leave it alone after a look, however often the user comes back to the window.
+const REST: Duration = Duration::from_secs(10);
 /// How often others may be faster before this one gives up until the next time.
 const PATIENCE: usize = 5;
 
@@ -29,6 +34,8 @@ const PATIENCE: usize = 5;
 pub(crate) struct Sync {
     pub status: SyncStatus,
     running: bool,
+    /// When the last round ended that worked.
+    worked: Option<Instant>,
     /// Something changed during the round.
     again: bool,
     /// Waits for the round to end.
@@ -93,11 +100,20 @@ impl Workspace {
         Ok(result)
     }
 
-    /// Syncs now and every few minutes, as long as the vault is open.
+    /// Syncs now, every few minutes, and when the user comes back to the window, as long as the
+    /// vault is open.
     pub(crate) fn sync_regularly(window: &mut Window, cx: &mut Context<Self>) {
         cx.spawn_in(window, async move |this, cx| {
             while this.update_in(cx, Self::sync_if_useful).is_ok() {
                 cx.background_executor().timer(PAUSE).await;
+            }
+        })
+        .detach();
+        cx.observe_window_activation(window, |this, window, cx| {
+            let now = cx.background_executor().now();
+            let rests = this.sync.worked.is_some_and(|at| now - at < REST);
+            if window.is_window_active() && !this.sync.running && !rests {
+                this.sync_if_useful(window, cx);
             }
         })
         .detach();
@@ -167,10 +183,11 @@ impl Workspace {
             Err(Trouble::Server(error)) => SyncStatus::Failed(error.to_string().into()),
             Err(Trouble::Vault(error)) => SyncStatus::Failed(error.to_string().into()),
         };
-        if matches!(self.sync.status, SyncStatus::Done(_))
-            && matches!(self.page, Page::Settings { .. })
-        {
-            self.load_computers(window, cx);
+        if matches!(self.sync.status, SyncStatus::Done(_)) {
+            self.sync.worked = Some(cx.background_executor().now());
+            if matches!(self.page, Page::Settings { .. }) {
+                self.load_computers(window, cx);
+            }
         }
         if let Some(new) = self.sync.password.take() {
             self.change_password(new, window, cx);

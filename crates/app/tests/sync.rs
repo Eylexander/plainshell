@@ -12,7 +12,7 @@ use common::{
     cloud::{ACCOUNT, Computer, SyncServer, accounts, invite},
     host, row,
 };
-use gpui_kit::{TestAppContext, component::WindowExt, test::TestWindowExt};
+use gpui_kit::{TestAppContext, VisualTestContext, component::WindowExt, test::TestWindowExt};
 use plainshell_sync::protocol::SignUp;
 use plainshell_vault::{Auth, Contents, Host, KeyId, Secret, StoredKey, Vault};
 
@@ -57,6 +57,30 @@ async fn hosts_go_both_ways(cx: &mut TestAppContext) {
     h.pass(5 * MINUTE);
     h.wait_until("it to go", |window| window.try_find(row(&new)).is_none());
     assert_eq!(notes(&mut h), 0);
+}
+
+/// Goes to another program and comes back.
+fn return_to_it(h: &mut Harness) {
+    VisualTestContext::from_window(h.window, &h.cx).deactivate_window();
+    h.ui(|window, _| window.activate_window());
+    h.settle();
+}
+
+#[gpui_kit::test]
+async fn it_looks_when_the_user_comes_back(cx: &mut TestAppContext) {
+    let (mut h, _server, mut other) = Harness::synced(cx, &[&host("web")]).await;
+    linger(&mut h);
+    let new = host("from-laptop");
+    other.change(|c| c.upsert_host(new.clone()));
+    // Not each time, when it has just looked.
+    return_to_it(&mut h);
+    linger(&mut h);
+    assert!(!h.exists(row(&new)));
+    h.pass(MINUTE);
+    return_to_it(&mut h);
+    h.wait_until("the new host", |window| {
+        window.try_find(row(&new)).is_some()
+    });
 }
 
 #[gpui_kit::test]
