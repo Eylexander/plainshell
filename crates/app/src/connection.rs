@@ -398,21 +398,12 @@ impl Connection {
             State::Connecting => (ui::hint("Connecting\u{2026}", cx), true),
             _ => return None,
         };
-        let bar = div()
+        let buttons = div()
             .flex()
             .flex_none()
-            .items_center()
             .gap_2()
-            .px_3()
-            .py_2()
-            .border_t_1()
-            .border_color(cx.theme().border)
-            // As round as the pane it is at the bottom of.
-            .rounded_b(ui::PANE_RADIUS - px(1.))
-            .bg(cx.theme().background)
-            .child(div().flex_1().min_w_0().child(text))
-            .when(self.retrying, |bar| {
-                bar.child(
+            .when(self.retrying, |row| {
+                row.child(
                     Button::new("stop-trying")
                         .small()
                         .label("Stop trying")
@@ -425,6 +416,22 @@ impl Connection {
                     .disabled(busy),
             )
             .child(Self::close_button("Close", cx).small());
+        let bar = div()
+            .flex()
+            .flex_none()
+            // In a narrow pane, the buttons go below the text.
+            .flex_wrap()
+            .items_center()
+            .gap_2()
+            .px_3()
+            .py_2()
+            .border_t_1()
+            .border_color(cx.theme().border)
+            // As round as the pane it is at the bottom of.
+            .rounded_b(ui::PANE_RADIUS - px(1.))
+            .bg(cx.theme().background)
+            .child(div().flex_1().min_w(px(160.)).child(text))
+            .child(buttons);
         Some(bar.into_any_element())
     }
 }
