@@ -1,0 +1,4 @@
+# Caddy gets a certificate for the domain by itself, and renews it.
+{$DOMAIN} {
+	reverse_proxy sync:8470
+}

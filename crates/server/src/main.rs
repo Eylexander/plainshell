@@ -1,4 +1,10 @@
-use std::{path::Path, process::ExitCode, time::Duration};
+use std::{
+    fs::{self, File},
+    io,
+    path::Path,
+    process::ExitCode,
+    time::Duration,
+};
 
 use plainshell_server::{Config, Store, start};
 use plainshell_sync::protocol::account_name;
@@ -10,7 +16,7 @@ Keeps the encrypted vaults of Plainshell in sync.
   plainshell-server invite         Makes a code that someone can create an account with
   plainshell-server accounts       Lists the accounts
   plainshell-server remove NAME    Deletes an account
-  plainshell-server backup FILE    Copies the database into a new file
+  plainshell-server backup FILE    Copies the database into a new file, or prints it for -
 
 All of them work while the server runs. The settings are environment variables. See
 https://github.com/Eylexander/plainshell/blob/main/docs/server.md";
@@ -67,10 +73,24 @@ fn run(arguments: &[&str]) -> Result<(), String> {
                 return Err("There is no such account.".into());
             }
         }
+        ["backup", "-"] => print_backup(&store()?, &config.data)?,
         ["backup", file] => store()?.backup(Path::new(file)).map_err(text)?,
         _ => return Err(HELP.into()),
     }
     Ok(())
+}
+
+fn print_backup(store: &Store, data: &Path) -> Result<(), String> {
+    let copy = data.join(format!("backup-{}", std::process::id()));
+    let result = store.backup(&copy).map_err(text).and_then(|()| {
+        let mut file = File::open(&copy).map_err(|error| error.to_string())?;
+        io::copy(&mut file, &mut io::stdout().lock())
+            .map(drop)
+            .map_err(|error| error.to_string())
+    });
+    fs::remove_file(&copy)
+        .map_err(|error| error.to_string())
+        .and(result)
 }
 
 fn text(error: plainshell_server::Error) -> String {

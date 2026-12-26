@@ -9,6 +9,7 @@ A simple, polished SSH client for Windows and Arch Linux: a terminal, a file bro
 ## What it does
 
 - **Keeps your servers together**, with groups, tags and search
+- **Syncs between your computers**, if you want it to, through [a server you run yourself](docs/server.md) that cannot read anything
 - **Encrypts everything you save**, from passwords to server names, with one master password
 - **Terminals in tabs and split panes**, for several servers side by side, with find, mouse support and light and dark themes
 - **Imports servers** from `~/.ssh/config` and from CSV files
@@ -18,11 +19,11 @@ A simple, polished SSH client for Windows and Arch Linux: a terminal, a file bro
 - **Updates itself**, and accepts only updates signed by this project
 - **Works from the keyboard**: a command palette reaches every server, command and action
 
-You can sign in with a password, a private key, or a one-time code. The app contacts only the servers you connect to and, once a day, GitHub to look for a newer version. You can turn that off. It sends no statistics.
+You can sign in with a password, a private key, or a one-time code. The app contacts only the servers you connect to, your sync server if you use one, and, once a day, GitHub to look for a newer version. You can turn that off. It sends no statistics.
 
 ## Get started
 
-The [user guide](docs/guide.md) covers installing, connecting to a first server, copying files, shortcuts, backups and common problems.
+The [user guide](docs/guide.md) covers installing, connecting to a first server, copying files, shortcuts, backups and common problems. To use the app on several computers, see [how to run a sync server](docs/server.md).
 
 ## What it cannot do yet
 
@@ -44,7 +45,7 @@ automatically), [CMake](https://cmake.org/download/) on your `PATH`, and:
 cargo run
 ```
 
-The first build takes several minutes.
+The first build takes several minutes. `cargo run -p plainshell-server` starts the sync server instead, which keeps its data in the folder `data`.
 
 The [design document](docs/superpowers/specs/2026-12-24-termirust-design.md) explains how it is built, and [packaging](packaging/README.md) how a release is made.
 

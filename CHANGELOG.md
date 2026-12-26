@@ -1,5 +1,11 @@
 # Changes
 
+## 0.4.0
+
+- Sync: use the same servers, passwords, keys and snippets on several computers, with changes from all of them put together. It is optional, and without it the app works as before.
+- A sync server to run yourself, as a Docker image. It stores the vault encrypted and cannot read it.
+- At the first start, you can sign in to sync instead of creating a new vault.
+
 ## 0.3.0
 
 - On Linux, the window has the title bar of your desktop, with its own buttons. Settings can bring back the compact one.

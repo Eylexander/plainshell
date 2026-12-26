@@ -7,7 +7,9 @@ There are releases for Windows and for systems based on Arch Linux. CI also buil
 1. Set `version` in `Cargo.toml`, run `cargo check` so that `Cargo.lock` follows, and describe the changes in `CHANGELOG.md`.
 2. Commit and push. Start [`packages.yml`](../.github/workflows/packages.yml) by hand, which builds the packages without a release, and try them on a real computer. Nobody is asked again after the next step.
 3. Push a tag with the same number: `git tag v0.2.0` and `git push origin v0.2.0`.
-4. [`release.yml`](../.github/workflows/release.yml) runs all tests, builds the files, signs the description of them, and **publishes** the release. If any of that fails, nothing is published. From then on, every copy of the app offers it as an update.
+4. [`release.yml`](../.github/workflows/release.yml) runs all tests, builds the files, signs the description of them, and **publishes** the release. If any of that fails, nothing is published. From then on, every copy of the app offers it as an update. At the end, the image of the sync server appears as `ghcr.io/eylexander/plainshell-server`, with the number and as `latest`.
+
+GitHub makes the first image private. Once, after the first release with one, open the package on GitHub and make it public under **Package settings**.
 
 `packages.yml` also runs when something here changes.
 
@@ -27,6 +29,8 @@ powershell -ExecutionPolicy Bypass -File packaging\windows\build.ps1
 
 The files appear in `dist`. `-Wix` and `-CargoAbout` take the paths of those programs if they are somewhere unusual.
 
+**For the sync server,** you need Docker. The first lines of [`server/Dockerfile`](server/Dockerfile) show the command.
+
 **For Arch Linux,** you need `base-devel` and cargo-about 0.9. Run `makepkg -si` in `packaging/arch`, which also installs the package.
 
 ## What is here
@@ -37,6 +41,7 @@ The files appear in `dist`. `-Wix` and `-CargoAbout` take the paths of those pro
 | `about.toml`, `about.hbs` | The licenses of the libraries, which come with the program. |
 | `windows/plainshell.wxs` | The installer for Windows. It is for one user and needs no administrator. |
 | `arch/` | The package for Arch Linux, and the entry in the menu of the desktop. |
+| `server/` | The image of the sync server, and what is needed to run it with HTTPS. [How to run it](../docs/server.md) is written for others. |
 | `sign.sh` | Describes the files of a release in `update.json`, and signs that. |
 
 The name of the app is in `crates/app/build.rs`. The packages have their own copies. The entry in the system's store of passwords has its own copy, in `crates/vault/src/remember.rs`.

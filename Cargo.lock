@@ -6186,7 +6186,7 @@ checksum = "f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548"
 
 [[package]]
 name = "plainshell"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "async-channel",
  "directories",
@@ -6212,7 +6212,7 @@ dependencies = [
 
 [[package]]
 name = "plainshell-server"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "axum",
  "getrandom 0.4.4",
@@ -6232,7 +6232,7 @@ dependencies = [
 
 [[package]]
 name = "plainshell-ssh"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "async-channel",
  "getrandom 0.4.4",
@@ -6248,7 +6248,7 @@ dependencies = [
 
 [[package]]
 name = "plainshell-sync"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "base64 0.23.1",
  "rustls",
@@ -6261,14 +6261,14 @@ dependencies = [
 
 [[package]]
 name = "plainshell-terminal"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "alacritty_terminal",
 ]
 
 [[package]]
 name = "plainshell-update"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "rustls",
  "semver",
@@ -6284,7 +6284,7 @@ dependencies = [
 
 [[package]]
 name = "plainshell-vault"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "argon2",
  "chacha20poly1305",

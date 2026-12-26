@@ -410,13 +410,13 @@ Below *Create vault* is the button *Sign in to sync instead* (`gate-sync`), and 
 ### Task 9: Running a server, and release 0.4.0
 **Files:** create `packaging/server/{Dockerfile,compose.yml,Caddyfile}`, `.dockerignore`, `docs/server.md`; modify `.github/workflows/{packages,release}.yml`, `packaging/README.md`, `README.md`, `SECURITY.md`, `docs/guide.md`, `CHANGELOG.md`, `Cargo.toml`, `Cargo.lock`
 
-- [ ] Dockerfile: build with `rust:1.101-slim-bookworm` and `cargo build --release --locked -p plainshell-server`; run on `gcr.io/distroless/cc-debian12:nonroot`, listening on `0.0.0.0:8470`, with `/data` as volume that `nonroot` owns. Pin both images by digest
-- [ ] `compose.yml`: the server without a public port, `TRUST_PROXY=true`, and Caddy with ports 80 and 443 for the domain in `.env`
-- [ ] Try it: `docker compose up`, `docker compose exec sync plainshell-server invite`, two apps with different `PLAINSHELL_DATA_DIR`; `docker stop` takes less than 2 seconds; the data is there after `docker compose down` and `up`
-- [ ] Search the server's database and its log for a test password, a host name and the token: none may appear
-- [ ] `packages.yml` builds the image without pushing it. In `release.yml`, a job that needs `test`, with only `packages: write`, pushes `ghcr.io/eylexander/plainshell-server` as `0.4.0` and `latest`. The updater ignores it, because it is not in `update.json`
-- [ ] `docs/server.md`: what is needed (a computer that is always on, a domain), start, invite, backup and restore, update, the variables, and **Opening it to everyone** with the list from the spec that is not code, `SIGN_UP=open` and `MAIN_SERVER`
-- [ ] README ("no account needed" stays true: say that sync is optional), guide (Sync; moving to another computer; which servers the app contacts; the new messages), SECURITY (what the server sees, and what a stolen database allows)
-- [ ] Version 0.4.0 and `CHANGELOG.md`; all checks from the README
-- [ ] Commit: "Package the sync server". The tag waits for the author: pushing it publishes at once
+- [x] Dockerfile: build with `rust:1.101-slim-bookworm` and `cargo build --release --locked -p plainshell-server`; run on `gcr.io/distroless/cc-debian12:nonroot`, listening on `0.0.0.0:8470`, with `/data` as volume that `nonroot` owns. Pin both images by digest
+- [x] `compose.yml`: the server without a public port, `TRUST_PROXY=true`, and Caddy with ports 80 and 443 for the domain in `.env`
+- [x] Try it: `docker compose up`, `docker compose exec sync plainshell-server invite`, two apps with different `PLAINSHELL_DATA_DIR`; `docker stop` takes less than 2 seconds; the data is there after `docker compose down` and `up`
+- [x] Search the server's database and its log for a test password, a host name and the token: none may appear
+- [x] `packages.yml` builds the image without pushing it. In `release.yml`, a job that needs `test`, with only `packages: write`, pushes `ghcr.io/eylexander/plainshell-server` as `0.4.0` and `latest`. The updater ignores it, because it is not in `update.json`
+- [x] `docs/server.md`: what is needed (a computer that is always on, a domain), start, invite, backup and restore, update, the variables, and **Opening it to everyone** with the list from the spec that is not code, `SIGN_UP=open` and `MAIN_SERVER`
+- [x] README ("no account needed" stays true: say that sync is optional), guide (Sync; moving to another computer; which servers the app contacts; the new messages), SECURITY (what the server sees, and what a stolen database allows)
+- [x] Version 0.4.0 and `CHANGELOG.md`; all checks from the README
+- [x] Commit: "Package the sync server". The tag waits for the author: pushing it publishes at once
 - [ ] Try the packages on Windows and EndeavourOS against the real server

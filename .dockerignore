@@ -1,0 +1,8 @@
+# Only what the image of the sync server is made of.
+*
+!Cargo.lock
+!Cargo.toml
+!LICENSE
+!crates
+!packaging/about.*
+!rust-toolchain.toml

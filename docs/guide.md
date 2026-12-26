@@ -1,6 +1,6 @@
 # Plainshell user guide
 
-Plainshell connects you to servers over SSH. It gives you a terminal, a file browser and saved commands, and keeps your servers and passwords in one encrypted file on your computer. You need no account.
+Plainshell connects you to servers over SSH. It gives you a terminal, a file browser and saved commands, and keeps your servers and passwords in one encrypted file on your computer. You need no account. If you use several computers, [sync](#sync) keeps them the same.
 
 - [Install](#install)
 - [Add a server and connect](#add-a-server-and-connect)
@@ -9,6 +9,7 @@ Plainshell connects you to servers over SSH. It gives you a terminal, a file bro
 - [The terminal](#the-terminal)
 - [Copy files](#copy-files)
 - [Saved commands](#saved-commands)
+- [Sync](#sync)
 - [Settings](#settings)
 - [Keyboard shortcuts](#keyboard-shortcuts)
 - [Your data and backups](#your-data-and-backups)
@@ -157,6 +158,47 @@ Choose **Snippets** in the menu on the left to save commands you use often.
 
 ![One command with the results of two servers](images/run-light.png)
 
+## Sync
+
+With sync, all your computers have the same servers, passwords, keys, snippets and accepted fingerprints. The theme, the text size and the window stay as they are on each one.
+
+You need a sync server. You can [run one yourself](server.md), or ask someone who does for its address and an invitation code. The server stores your vault encrypted. Whoever runs it cannot read it.
+
+**On your first computer:**
+
+1. Open **Settings** and go to **Sync**.
+2. Choose **Create an account**. Enter the address of the server, a name for the account, the invitation code, and your master password.
+3. Choose **Turn on sync**.
+
+The master password needs at least 12 characters for this. If yours is shorter, change it first, under **Security**.
+
+**On a new computer,** choose **Sign in to sync instead** when the app asks you to create a vault. Everything is there after signing in.
+
+**On a computer that already has a vault,** open **Settings**, go to **Sync**, and choose **Sign in**. Both vaults are put together, and nothing is lost. From then on, the master password of your account opens the vault there too.
+
+### What happens to changes
+
+The app syncs when you open the vault, after every change, and every 5 minutes. Without a connection everything still works, and the changes follow later.
+
+If you change something on two computers before they sync, both changes stay. If it was the same server or snippet, the later change counts. If one computer deleted it and the other changed it, it stays.
+
+### Your account
+
+**Settings** shows when the app last synced, and the computers that use the account.
+
+- **Sign out** next to a computer stops it from syncing. It keeps what it already has. If it was lost or stolen, also change your master password, and replace the keys and passwords on your servers.
+- **Change your master password** on any computer, under **Security**. The others are signed out. Their vaults open with the old password until you sign in there again with the new one.
+- **Turn off sync** stops it on this computer. The vault stays.
+- **Delete account** deletes the vault on the server and signs out every computer. Each one keeps its own vault.
+
+### Sync is not a backup
+
+What you delete on one computer disappears from all of them, so [make backups](#your-data-and-backups) as well. To bring something back from a backup:
+
+1. Close the app, and replace `plainshell.vault` with the backup.
+2. Disconnect from the network, open the app, and choose **Turn off sync** in **Settings**. Otherwise it would be deleted again.
+3. Connect again, and sign in to sync in the same place.
+
 ## Settings
 
 Choose **Settings** in the menu on the left to change:
@@ -165,6 +207,7 @@ Choose **Settings** in the menu on the left to change:
 - **Use the system's title bar**, on Linux. It adds a row at the top with the same buttons as your other windows. Switch it off for a more compact window. Some desktops, such as GNOME, may not offer one.
 - **Text size** in terminals.
 - **Remember on this device**, and your master password.
+- **[Sync](#sync)** with your other computers.
 - **Look for updates** once a day, or **Check now**.
 
 **Lock**, at the bottom of the menu, closes all connections and asks for the master password again.
@@ -217,9 +260,9 @@ Everything you save is in one folder:
 | `plainshell.vault.bak` | The vault as it was before the last change |
 | `settings.json` | Theme, text size, window, and whether to look for updates, not encrypted |
 
-**To make a backup,** copy `plainshell.vault` somewhere safe. **To move to another computer,** install the app there and put `plainshell.vault` in the same folder before you open it.
+**To make a backup,** copy `plainshell.vault` somewhere safe. **To move to another computer,** use [sync](#sync), or install the app there and put `plainshell.vault` in the same folder before you open it. Do not copy a vault that syncs, because the server would take both computers for the same one.
 
-The app contacts only the servers you connect to and, to look for updates, GitHub. GitHub sees your internet address, as with any website, but nothing about you or your servers. The app sends no statistics.
+The app contacts only the servers you connect to, your sync server if you use one, and, to look for updates, GitHub. GitHub sees your internet address, as with any website, but nothing about you or your servers. The app sends no statistics.
 
 **To uninstall,** close the app. On Windows, use Windows Settings, under Apps. On Arch Linux, run `sudo pacman -Rs plainshell`. Your vault stays. Delete the folder above if you want it gone too.
 
@@ -238,6 +281,11 @@ The app contacts only the servers you connect to and, to look for updates, GitHu
 | **The server did not accept the key.** | The matching public key has to be in `~/.ssh/authorized_keys` on the server. |
 | **This server does not accept a password.** | The message says what the server accepts. Edit the server and change **Sign in with**. |
 | **The server does not offer file transfer.** | File transfer (SFTP) is switched off on that server. The terminal still works. |
+| **The sync server could not be reached.** | Check your connection, and the address in **Settings**. Your changes are kept and follow later. If it goes on, ask whoever runs the server. |
+| **There is no sync server at this address.** | Check the address. The website of a company or a router may be there instead. |
+| **This computer was signed out of sync.** | Someone signed it out on another computer, or changed the master password there. Open **Settings** and sign in with the current master password. |
+| **Another computer uses a newer version of the app.** | [Update](#updates) this one. Until then it does not sync, so that nothing is lost. |
+| **Too many tries.** | Wait 15 minutes. The server slows down everyone who guesses passwords. |
 
 If you forgot your master password, the vault cannot be opened. Close the app, delete `plainshell.vault` and `plainshell.vault.bak`, and start again.
 

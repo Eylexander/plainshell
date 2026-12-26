@@ -1,0 +1,37 @@
+# A sync server for Plainshell, with HTTPS. See docs/server.md. Next to this file, `.env` needs a
+# line such as DOMAIN=sync.example.com
+name: plainshell
+
+services:
+  sync:
+    image: ghcr.io/eylexander/plainshell-server:latest
+    restart: unless-stopped
+    environment:
+      # Who can create an account: closed, invitation or open.
+      PLAINSHELL_SERVER_SIGN_UP: ${SIGN_UP:-invitation}
+      # Only Caddy can reach the server, and it tells who is asking.
+      PLAINSHELL_SERVER_TRUST_PROXY: "true"
+    volumes:
+      - data:/data
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN:?Write DOMAIN=sync.example.com into a file named .env}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # The certificates.
+      - caddy:/data
+    depends_on: [sync]
+
+volumes:
+  data:
+  caddy:

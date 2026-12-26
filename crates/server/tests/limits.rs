@@ -351,6 +351,14 @@ fn commands_of_the_owner() {
 
     let backup = server.dir.path().join("backup.db");
     output(&["backup", backup.to_str().unwrap()]);
+    // For a computer that cannot see the server's folder, such as one around a container.
+    let printed = run(&server, &["backup", "-"], "invitation");
+    assert!(printed.status.success());
+    let whole = printed.stdout == std::fs::read(&backup).unwrap();
+    assert!(whole);
+    let left = std::fs::read_dir(server.data()).unwrap();
+    let left = left.map(|file| file.unwrap().file_name().into_string().unwrap());
+    assert!(left.into_iter().all(|name| name.starts_with("sync.db")));
     output(&["remove", "Anna"]);
     assert!(!output(&["accounts"]).contains("anna"));
     assert!(matches!(client.get(&token, id(1)), Err(Error::SignedOut)));
