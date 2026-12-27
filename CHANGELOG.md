@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.6.0
 
 - Terminals can have a theme of their own: Dracula, Nord, One Dark, Monokai, Gruvbox, Solarized, Tokyo Night, Catppuccin, Rosé Pine, Kanagawa and others, 17 in all. Choose one in **Settings** under **Terminal colors**.
 - A prompt like `you@server:~$` has colors in every terminal, also if the server sends none, as is common for `root`.
