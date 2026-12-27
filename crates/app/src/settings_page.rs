@@ -16,6 +16,7 @@ use gpui_kit::{
     prelude::*,
     px,
 };
+use plainshell_terminal::{Palette, Theme};
 use plainshell_vault::{MIN_PASSWORD_CHARS, NewPassword, PasswordChange, Secret, VaultError};
 
 use crate::{
@@ -271,6 +272,13 @@ impl SettingsPage {
                 *TEXT_SIZES.end(),
             ));
         let card = card(cx)
+            .child(ui::field(
+                "terminal-theme",
+                "Terminal colors",
+                Self::terminal_themes(cx),
+                None,
+                cx,
+            ))
             .child(ui::field("text-size", "Text size", sizes, None, cx))
             .child(
                 div()
@@ -286,12 +294,7 @@ impl SettingsPage {
                     .font_family(FONT)
                     .text_size(Settings::text_size(cx))
                     .whitespace_nowrap()
-                    .child(div().text_color(color(palette.text[2])).child("you@server"))
-                    .child(
-                        div()
-                            .text_color(color(palette.foreground))
-                            .child(":~$ uptime"),
-                    ),
+                    .children(prompt(&palette, "uptime")),
             )
             .child(
                 div()
@@ -313,6 +316,42 @@ impl SettingsPage {
                     )),
             );
         section("Terminal", card)
+    }
+
+    /// One row for each theme, in its own colours. They are in the order of [`Theme::all`], after
+    /// the one that follows the app.
+    fn terminal_themes(cx: &App) -> RadioGroup {
+        let chosen = Settings::get(cx).terminal_theme.as_deref();
+        let chosen = chosen.and_then(|id| Theme::all().iter().position(|theme| theme.id == id));
+        let row = |id: String, name: &'static str, palette: &Palette| {
+            Radio::new(SharedString::from(id))
+                .accessibility_label(name)
+                .w_full()
+                .items_center()
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_3()
+                        .child(div().w(px(150.)).flex_shrink_0().child(name))
+                        .child(sample(palette, cx)),
+                )
+        };
+        let app = theme::app_palette(cx);
+        RadioGroup::vertical("terminal-theme")
+            .gap_1()
+            .child(row("terminal-theme-app".into(), "Same as the app", &app))
+            .children(Theme::all().iter().map(|theme| {
+                let id = format!("terminal-theme-{}", theme.id);
+                row(id, theme.name, &theme.palette)
+            }))
+            .selected_index(Some(chosen.map_or(0, |at| at + 1)))
+            .on_change(|at, window, cx| {
+                let theme = at.checked_sub(1).map(|at| Theme::all()[at].id.to_owned());
+                Settings::change_in(window, cx, |settings| settings.terminal_theme = theme);
+                // This is what open terminals wait for.
+                theme::apply(window, cx);
+            })
     }
 
     fn security(&self, cx: &Context<Self>) -> AnyElement {
@@ -483,6 +522,45 @@ pub fn step_text(by: i8, window: &mut Window, cx: &mut App) {
     Settings::change_in(window, cx, |settings| {
         settings.text_size = settings.text_size.saturating_add_signed(by);
     });
+}
+
+/// A command after a prompt, in the colours that terminals give it.
+fn prompt(palette: &Palette, command: &str) -> [Div; 4] {
+    let text = |c, text: String| div().text_color(color(c)).child(text);
+    [
+        text(palette.text[2], "you@server".into()),
+        text(palette.foreground, ":".into()),
+        text(palette.text[4], "~".into()),
+        text(palette.foreground, format!("$ {command}")),
+    ]
+}
+
+/// A piece of a terminal, with the colours that programs use most.
+fn sample(palette: &Palette, cx: &App) -> Div {
+    div()
+        .flex_1()
+        .min_w_0()
+        .h(px(26.))
+        .px_2()
+        .flex()
+        .items_center()
+        .gap_2()
+        .overflow_hidden()
+        .rounded(cx.theme().radius * 0.5)
+        .border_1()
+        .border_color(cx.theme().border)
+        .bg(color(palette.background))
+        .font_family(FONT)
+        .text_size(px(12.))
+        .whitespace_nowrap()
+        .child(div().flex().flex_shrink_0().children(prompt(palette, "ls")))
+        .child(
+            div().flex().flex_shrink_0().gap_1().children(
+                palette.text[1..7]
+                    .iter()
+                    .map(|c| div().size(px(10.)).rounded(px(2.)).bg(color(*c))),
+            ),
+        )
 }
 
 pub(crate) fn card(cx: &App) -> Div {

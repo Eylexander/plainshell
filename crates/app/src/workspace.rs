@@ -19,8 +19,8 @@ use plainshell_vault::{Auth, Contents, Host, HostId, KeyId, Secret, SnippetId, V
 use crate::{
     NAME,
     actions::{
-        Home, LargerText, NewTab, NextTab, NormalText, Palette, PreviousTab, ReopenTab, SelectTab,
-        SmallerText, Snippets, WORKSPACE,
+        Close, Home, LargerText, NewTab, NextTab, NormalText, Palette, PreviousTab, ReopenTab,
+        SETTINGS, SelectTab, SmallerText, Snippets, WORKSPACE,
     },
     device::Device,
     host_form::{HostForm, HostFormEvent},
@@ -58,6 +58,8 @@ pub struct Workspace {
     pub(crate) tabs: Vec<Tab>,
     /// The place of the tab used last. New ones open after it.
     pub(crate) tab: usize,
+    /// The tab with the settings, if it is open.
+    pub(crate) settings: Option<SettingsTab>,
     /// What was closed, the last one at the end.
     pub(crate) closed: Vec<(HostId, Kind)>,
     /// How far the tabs have been scrolled.
@@ -100,10 +102,19 @@ pub(crate) enum Page {
         _events: Subscription,
     },
     Run(RunPage),
-    Settings {
-        page: Entity<SettingsPage>,
-        _events: Subscription,
-    },
+    /// The tab with the settings.
+    Settings,
+}
+
+pub(crate) struct SettingsTab {
+    pub page: Entity<SettingsPage>,
+    /// The keyboard is on the tab itself, in the strip.
+    pub focus: FocusHandle,
+    /// Around the page, so that its shortcuts work wherever the keyboard is in it.
+    whole: FocusHandle,
+    /// Where closing it leads.
+    back: Destination,
+    _events: Subscription,
 }
 
 #[derive(Clone, Copy)]
@@ -141,6 +152,7 @@ pub(crate) enum Destination {
     /// Makes the text in terminals larger or smaller, or `0` for the usual size.
     Text(i8),
     Settings,
+    CloseSettings,
     Lock,
     /// Does the next step towards the newer version.
     Update,
@@ -196,6 +208,7 @@ impl Workspace {
             page: Page::Hosts,
             tabs: vec![],
             tab: 0,
+            settings: None,
             closed: vec![],
             strip: ScrollHandle::new(),
             home: cx.focus_handle().tab_stop(true),
@@ -303,6 +316,7 @@ impl Workspace {
             }
             Destination::Text(by) => resize_text(by, window, cx),
             Destination::Settings => self.open_settings(window, cx),
+            Destination::CloseSettings => self.close_settings(window, cx),
             Destination::Update => self.update_app(window, cx),
             Destination::Lock => match self.open_connections(cx) {
                 0 => self.lock_now(window, cx),
@@ -456,7 +470,10 @@ impl Workspace {
         }
         match self.current_view() {
             Some(view) if matches!(self.page, Page::Tab) => view.focus(window, cx),
-            _ => self.idle.focus(window, cx),
+            _ => match &self.settings {
+                Some(tab) if matches!(self.page, Page::Settings) => tab.whole.focus(window, cx),
+                _ => self.idle.focus(window, cx),
+            },
         }
     }
 
@@ -580,13 +597,28 @@ impl Workspace {
         self.page = Page::Keys { page, _events };
     }
 
+    /// Shows the tab with the settings, which there is only one of.
     fn open_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let back = match self.page {
+            Page::Tab => Destination::Tabs,
+            _ => Destination::Hosts,
+        };
+        if !matches!(self.page, Page::Settings) {
+            self.page = Page::Settings;
+            if let Some(tab) = &mut self.settings {
+                tab.back = back;
+                tab.whole.focus(window, cx);
+            }
+        }
+        self.load_computers(window, cx);
+        if self.settings.is_some() {
+            return;
+        }
         let change = self.vault.password_change();
         let remembered = self.is_remembered();
         let (this, syncs) = (cx.entity(), self.vault.link().is_some());
         let sync = cx.new(|cx| SyncSection::new(&this, syncs, window, cx));
         let page = cx.new(|cx| SettingsPage::new(change, remembered, sync, window, cx));
-        self.load_computers(window, cx);
         let _events = cx.subscribe_in(&page, window, |this, page, event, window, cx| match event {
             SettingsEvent::Remember(on) => {
                 let result = if *on {
@@ -603,7 +635,24 @@ impl Workspace {
             SettingsEvent::Update => this.leave_for(Destination::Update, window, cx),
             SettingsEvent::Password(new) => this.change_password(new.clone(), window, cx),
         });
-        self.page = Page::Settings { page, _events };
+        let whole = cx.focus_handle();
+        whole.focus(window, cx);
+        self.settings = Some(SettingsTab {
+            page,
+            focus: cx.focus_handle().tab_stop(true),
+            whole,
+            back,
+            _events,
+        });
+    }
+
+    fn close_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(tab) = self.settings.take() else {
+            return;
+        };
+        if matches!(self.page, Page::Settings) {
+            self.go(tab.back, window, cx);
+        }
     }
 
     /// Whether this device opens the vault without the password.
@@ -715,7 +764,7 @@ impl Render for Workspace {
             self.title = title;
         }
         let page = match &self.page {
-            Page::Tab => None,
+            Page::Tab | Page::Settings => None,
             Page::Hosts => Some(self.hosts_page(window, cx)),
             Page::Host { form, .. } => Some(form.clone().into_any_element()),
             Page::Import { page, .. } => Some(page.clone().into_any_element()),
@@ -723,9 +772,21 @@ impl Render for Workspace {
             Page::Snippets { search, scroll, .. } => Some(self.snippets_page(search, scroll, cx)),
             Page::Snippet { form, .. } => Some(form.clone().into_any_element()),
             Page::Run(page) => Some(self.run_page(page, cx)),
-            Page::Settings { page, .. } => Some(page.clone().into_any_element()),
         };
+        let settings = self.settings.as_ref();
+        let settings = settings.filter(|_| matches!(self.page, Page::Settings));
         let below = match page {
+            None if let Some(tab) = settings => div()
+                .key_context(SETTINGS)
+                .track_focus(&tab.whole)
+                .on_action(cx.listener(|this, _: &Close, window, cx| {
+                    this.go(Destination::CloseSettings, window, cx);
+                }))
+                .flex_1()
+                .min_h_0()
+                .w_full()
+                .child(tab.page.clone())
+                .into_any_element(),
             None => self.panes(cx),
             Some(page) => div()
                 .flex()

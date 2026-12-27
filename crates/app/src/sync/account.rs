@@ -15,7 +15,7 @@ use super::{
 };
 use crate::{
     background::{ask, in_background},
-    workspace::{Page, Workspace},
+    workspace::{SettingsTab, Workspace},
 };
 
 /// What the server gave to a new computer.
@@ -360,14 +360,14 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         self.refresh_settings(cx);
-        if let Page::Settings { page, .. } = &self.page {
+        if let Some(SettingsTab { page, .. }) = &self.settings {
             page.update(cx, |page, cx| page.password_changed(result, window, cx));
         }
     }
 
     /// The settings show, among others, whether the vault syncs.
     fn refresh_settings(&self, cx: &mut Context<Self>) {
-        if let Page::Settings { page, .. } = &self.page {
+        if let Some(SettingsTab { page, .. }) = &self.settings {
             let (change, remembered) = (self.vault.password_change(), self.is_remembered());
             page.update(cx, |page, cx| page.refresh(change, remembered, cx));
         }

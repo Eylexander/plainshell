@@ -238,3 +238,66 @@ fn colours_follow_the_palette() {
     let reply = Notice::Reply(b"\x1b]11;rgb:ffff/ffff/ffff\x07".to_vec());
     assert_eq!(*s.notices.lock().unwrap(), [reply]);
 }
+
+#[test]
+fn prompts_without_colours_get_some() {
+    let (user, folder, text) = (PALETTE.text[2], PALETTE.text[4], PALETTE.foreground);
+    let s = screen(
+        60,
+        3,
+        "root@monero:~# ls\r\n[me@web-1.lan /var/my log]$ cd\r\nme@web:/srv$ ",
+    );
+    let frame = s.frame();
+    let shown = |row| {
+        let runs = frame.runs.iter().filter(|r| r.row == row);
+        runs.map(|r| (r.text.trim_end(), r.col, r.foreground))
+            .collect::<Vec<_>>()
+    };
+    let first = [
+        ("root@monero", 0, user),
+        (":", 11, text),
+        ("~", 12, folder),
+        ("# ls", 13, text),
+    ];
+    assert_eq!(shown(0), first);
+    let second = [
+        ("[", 0, text),
+        ("me@web-1.lan", 1, user),
+        ("/var/my log", 14, folder),
+        ("]$ cd", 25, text),
+    ];
+    assert_eq!(shown(1), second);
+    assert_eq!(shown(2)[0], ("me@web", 0, user));
+}
+
+#[test]
+fn only_prompts_without_colours_get_some() {
+    let plain = [
+        "write to me@web.lan: it works",
+        "git@web.lan:me/app.git",
+        "me@web:~ no end",
+        "me@:~# ls",
+        "@web:~# ls",
+        " me@web:~# ls",
+        "a me@web:~# ls",
+        "price: 5$ a@b",
+    ];
+    for line in plain {
+        let frame = screen(60, 1, line).frame();
+        let same = frame
+            .runs
+            .iter()
+            .all(|r| r.foreground == PALETTE.foreground);
+        assert!(same, "{line:?}: {:?}", frame.runs);
+    }
+    // The server's own colours stay.
+    let own = screen(60, 1, "\x1b[31mme@web\x1b[0m:~# ls").frame();
+    assert_eq!(run(&own, "me@web").foreground, PALETTE.text[1]);
+    assert_eq!(run(&own, ":~# ls").foreground, PALETTE.foreground);
+    let own = screen(60, 1, "\x1b[1;32mme@web\x1b[0m:\x1b[1;34m~\x1b[0m# ls").frame();
+    assert_eq!(run(&own, "me@web").foreground, PALETTE.text[2]);
+    assert_eq!(run(&own, "~").foreground, PALETTE.text[4]);
+    // Programs that use the whole screen decide for themselves.
+    let program = screen(60, 1, "\x1b[?1049hme@web:~# ls").frame();
+    assert_eq!(run(&program, "me@web:~# ls").foreground, PALETTE.foreground);
+}

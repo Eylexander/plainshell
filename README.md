@@ -11,7 +11,7 @@ A simple, polished SSH client for Windows and Arch Linux: a terminal, a file bro
 - **Keeps your servers together**, with groups, tags and search
 - **Syncs between your computers**, if you want it to, through [a server you run yourself](docs/server.md) that cannot read anything
 - **Encrypts everything you save**, from passwords to server names, with one master password
-- **Terminals in tabs and split panes**, for several servers side by side, with find, links, mouse support, light and dark themes, and connections that come back by themselves
+- **Terminals in tabs and split panes**, for several servers side by side, with find, links, mouse support, light and dark themes, well-known color themes such as Dracula and Nord, and connections that come back by themselves
 - **Imports servers** from `~/.ssh/config` and from CSV files
 - **Copies files and folders** between your computer and the server, with progress and retry
 - **Runs saved commands**, on one server or on many, with a separate result for each

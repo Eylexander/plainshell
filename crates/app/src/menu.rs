@@ -32,7 +32,6 @@ impl Workspace {
         };
         let snippets = on(snippets);
         let keys = on(|page| matches!(page, Page::Keys { .. }));
-        let settings = on(|page| matches!(page, Page::Settings { .. }));
         let item = |at: usize, id, label: &str, icon, shown, to| {
             let label = SharedString::new(label);
             self.menu_item(&self.menu[at], id, label, icon, shown, to, cx)
@@ -81,7 +80,7 @@ impl Workspace {
                 "settings",
                 "Settings",
                 IconName::Settings,
-                settings,
+                false,
                 Destination::Settings,
             ))
             .child(div().flex_1())

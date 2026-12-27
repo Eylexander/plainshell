@@ -3,7 +3,7 @@ use alacritty_terminal::{
     vte::ansi::{Color, NamedColor, Rgb},
 };
 
-const fn rgb(hex: u32) -> Rgb {
+pub(crate) const fn rgb(hex: u32) -> Rgb {
     Rgb {
         r: (hex >> 16) as u8,
         g: (hex >> 8) as u8,
@@ -11,7 +11,7 @@ const fn rgb(hex: u32) -> Rgb {
     }
 }
 
-const fn sixteen(hex: [u32; 16]) -> [Rgb; 16] {
+pub(crate) const fn sixteen(hex: [u32; 16]) -> [Rgb; 16] {
     let mut colors = [rgb(0); 16];
     let mut i = 0;
     while i < 16 {
@@ -118,41 +118,19 @@ fn index(color: Color) -> Result<usize, Rgb> {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// How well two colours can be told apart, from 1 to 21. See WCAG 2.2.
-    fn contrast(a: Rgb, b: Rgb) -> f64 {
-        let light = |c: Rgb| {
-            let part = |v: u8| {
-                let v = f64::from(v) / 255.;
-                if v <= 0.04045 {
-                    v / 12.92
-                } else {
-                    ((v + 0.055) / 1.055).powf(2.4)
-                }
-            };
-            0.2126 * part(c.r) + 0.7152 * part(c.g) + 0.0722 * part(c.b) + 0.05
+/// How well two colours can be told apart, from 1 to 21. See WCAG 2.2.
+pub(crate) fn contrast(a: Rgb, b: Rgb) -> f64 {
+    let light = |c: Rgb| {
+        let part = |v: u8| {
+            let v = f64::from(v) / 255.;
+            if v <= 0.04045 {
+                v / 12.92
+            } else {
+                ((v + 0.055) / 1.055).powf(2.4)
+            }
         };
-        let (a, b) = (light(a), light(b));
-        (a / b).max(b / a)
-    }
-
-    #[test]
-    fn text_is_readable() {
-        for p in [Palette::DARK, Palette::LIGHT] {
-            for (i, color) in p.text.into_iter().enumerate() {
-                // Programs use the blacks for what should stand back.
-                let least = if i % 8 == 0 { 3. } else { 4.5 };
-                let found = contrast(color, p.background);
-                assert!(found >= least, "{i} on {:?}: {found:.2}", p.background);
-            }
-            for behind in [p.background, p.selection, p.found, p.found_current] {
-                let found = contrast(p.foreground, behind);
-                assert!(found >= 3., "text on {behind:?}: {found:.2}");
-            }
-            assert!(contrast(p.cursor, p.background) >= 3.);
-        }
-    }
+        0.2126 * part(c.r) + 0.7152 * part(c.g) + 0.0722 * part(c.b) + 0.05
+    };
+    let (a, b) = (light(a), light(b));
+    (a / b).max(b / a)
 }

@@ -7,7 +7,7 @@ use gpui_kit::{
     component::{Theme, ThemeMode},
     rgb,
 };
-use plainshell_terminal::Palette;
+use plainshell_terminal::{Palette, Theme as TerminalTheme};
 
 use crate::settings::{Settings, ThemeChoice};
 
@@ -198,6 +198,15 @@ pub fn apply_in(window: &mut Window, cx: &mut App) {
 
 /// The colours of terminals.
 pub fn palette(cx: &App) -> Palette {
+    let chosen = Settings::get(cx).terminal_theme.as_deref();
+    match chosen.and_then(TerminalTheme::find) {
+        Some(theme) => theme.palette,
+        None => app_palette(cx),
+    }
+}
+
+/// The colours of terminals that follow the app.
+pub fn app_palette(cx: &App) -> Palette {
     if Theme::global(cx).is_dark() {
         Palette::DARK
     } else {

@@ -295,6 +295,10 @@ async fn every_control_has_a_name_and_can_be_reached(cx: &mut TestAppContext) {
     tab_to(&mut h, "theme-system");
     h.press("right");
     assert_eq!(focused(&mut h).as_deref(), Some("Light"));
+    tab_to(&mut h, "terminal-theme-app");
+    h.press("down");
+    h.press("down");
+    assert_eq!(focused(&mut h).as_deref(), Some("Dracula"));
     h.page("lock");
     h.settle();
     check(&mut h, "locked");

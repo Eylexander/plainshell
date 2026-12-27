@@ -175,7 +175,7 @@ Choose **Snippets** in the menu on the left to save commands you use often.
 
 ## Sync
 
-With sync, all your computers have the same servers, passwords, keys, snippets and accepted fingerprints. The theme, the text size and the window stay as they are on each one.
+With sync, all your computers have the same servers, passwords, keys, snippets and accepted fingerprints. The theme, the terminal colors, the text size and the window stay as they are on each one.
 
 You need a sync server. You can [run one yourself](server.md), or ask someone who does for its address and an invitation code. The server stores your vault encrypted. Whoever runs it cannot read it.
 
@@ -216,10 +216,11 @@ What you delete on one computer disappears from all of them, so [make backups](#
 
 ## Settings
 
-Choose **Settings** in the menu on the left to change:
+Choose **Settings** in the menu on the left. They open in a tab of their own, next to **Home**, which you can leave open or close like any other. You can change:
 
-- **Theme:** light, dark, or the same as your system. Terminals follow it.
+- **Theme:** light, dark, or the same as your system. Terminals follow it, unless you choose colors for them.
 - **Use the system's title bar**, on Linux. It adds a row at the top with the same buttons as your other windows. Switch it off for a more compact window. Some desktops, such as GNOME, may not offer one.
+- **Terminal colors:** a theme for all terminals, such as Dracula, Nord or Solarized. Open terminals change at once. Colors that would be hard to read as text are a little lighter or darker than in the original. A prompt like `you@server:~$` gets colors too if the server sends none.
 - **Text size** in terminals.
 - **Use the keys for tabs in terminals too,** such as Ctrl+T and Ctrl+W. See [Keyboard shortcuts](#keyboard-shortcuts).
 - **Remember on this device**, and your master password.
@@ -284,7 +285,7 @@ Everything you save is in one folder:
 |---|---|
 | `plainshell.vault` | Your servers, passwords, keys and snippets, encrypted with your master password |
 | `plainshell.vault.bak` | The vault as it was before the last change |
-| `settings.json` | Theme, text size, window, and what to do about updates, not encrypted |
+| `settings.json` | Theme, terminal colors, text size, window, and what to do about updates, not encrypted |
 
 **To make a backup,** copy `plainshell.vault` somewhere safe. **To move to another computer,** use [sync](#sync), or install the app there and put `plainshell.vault` in the same folder before you open it. Do not copy a vault that syncs, because the server would take both computers for the same one.
 

@@ -97,6 +97,9 @@ pub const GREEDY_TERMINAL: &str = "Terminal Live Greedy";
 /// The bar for finding text.
 pub const FIND: &str = "Find";
 
+/// The tab with the settings.
+pub const SETTINGS: &str = "Settings";
+
 /// One side of a files tab.
 pub const FILES: &str = "Files";
 
@@ -122,6 +125,7 @@ pub fn init(cx: &mut App) {
     let entries = Some("Files > DataTable");
     let hosts = Some(HOSTS);
     let workspace = Some(WORKSPACE);
+    let settings = Some(SETTINGS);
     let greedy = Some("Greedy");
     for (key, tab) in TAB_NUMBERS {
         cx.bind_keys([
@@ -146,6 +150,8 @@ pub fn init(cx: &mut App) {
         // Named after the text field too, which uses this key itself.
         KeyBinding::new("escape", CloseFind, Some("Find > Input")),
         KeyBinding::new(pick("cmd-w", "ctrl-shift-w"), Close, session),
+        KeyBinding::new(pick("cmd-w", "ctrl-shift-w"), Close, settings),
+        KeyBinding::new(pick("cmd-w", "ctrl-w"), Close, settings),
         // Menus show the last one.
         KeyBinding::new(pick("cmd-w", "ctrl-w"), Close, session),
         KeyBinding::new(pick("cmd-d", "ctrl-shift-e"), SplitRight, session),

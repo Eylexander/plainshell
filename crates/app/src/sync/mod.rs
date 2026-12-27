@@ -185,7 +185,7 @@ impl Workspace {
         };
         if matches!(self.sync.status, SyncStatus::Done(_)) {
             self.sync.worked = Some(cx.background_executor().now());
-            if matches!(self.page, Page::Settings { .. }) {
+            if self.settings.is_some() {
                 self.load_computers(window, cx);
             }
         }

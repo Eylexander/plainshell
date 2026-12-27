@@ -30,7 +30,7 @@ use crate::{
     run::{RunEvent, RunView},
     terminal::TerminalView,
     theme, ui,
-    workspace::{Destination, Page, TabCommand, Workspace, target},
+    workspace::{Destination, Page, SettingsTab, TabCommand, Workspace, target},
 };
 
 /// One connection, or several side by side.
@@ -281,6 +281,7 @@ impl Workspace {
     pub(crate) fn window_title(&self, cx: &App) -> String {
         match self.current_view() {
             Some(view) if self.is_shown(self.tab) => format!("{} \u{2013} {NAME}", view.name(cx)),
+            _ if matches!(self.page, Page::Settings) => format!("Settings \u{2013} {NAME}"),
             _ => NAME.into(),
         }
     }
@@ -662,12 +663,16 @@ impl Workspace {
     /// The top of the window.
     pub(crate) fn strip(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
         let shows_tab = matches!(self.page, Page::Tab);
-        let home = tab_shape("home".into(), "Home".into(), !shows_tab, &self.home, cx)
+        let shows_settings = matches!(self.page, Page::Settings);
+        let shows_home = !shows_tab && !shows_settings;
+        let home = tab_shape("home".into(), "Home".into(), shows_home, &self.home, cx)
             .on_click(cx.listener(|this, _, window, cx| {
                 this.leave_for(Destination::Hosts, window, cx);
             }))
             .child(ui::logo(px(18.)))
             .child("Home");
+        let settings = self.settings.as_ref();
+        let settings = settings.map(|tab| Self::settings_in_strip(tab, shows_settings, cx));
         let tabs: Vec<_> = self
             .tabs
             .iter()
@@ -685,6 +690,7 @@ impl Workspace {
             .items_center()
             .gap_1()
             .child(solid().child(home))
+            .children(settings.map(|tab| solid().child(tab)))
             .when(!tabs.is_empty(), |strip| {
                 strip.child(
                     div()
@@ -731,6 +737,42 @@ impl Workspace {
                 )
             }));
         ui::title_bar(cx).child(div().relative().flex_1().h_full().child(strip))
+    }
+
+    /// Next to the first tab and not among the others, whose numbers are keys.
+    fn settings_in_strip(tab: &SettingsTab, shown: bool, cx: &Context<Self>) -> AnyElement {
+        let id = "settings-tab".into();
+        tab_shape(id, "Settings".into(), shown, &tab.focus, cx)
+            .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                this.leave_for(Destination::Settings, window, cx);
+            }))
+            .on_aux_click(cx.listener(|this, event: &ClickEvent, window, cx| {
+                if event.is_middle_click() {
+                    this.go(Destination::CloseSettings, window, cx);
+                }
+            }))
+            .child(
+                Icon::new(IconName::Settings)
+                    .small()
+                    .flex_none()
+                    .text_color(cx.theme().muted_foreground),
+            )
+            .child("Settings")
+            .when(shown, |tab| {
+                tab.pr_1().child(
+                    Button::new("close-settings")
+                        .ghost()
+                        .xsmall()
+                        .icon(IconName::Close)
+                        .tooltip("Close")
+                        .accessibility_label("Close settings")
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            cx.stop_propagation();
+                            this.go(Destination::CloseSettings, window, cx);
+                        })),
+                )
+            })
+            .into_any_element()
     }
 
     fn tab_in_strip(&self, at: usize, tab: &Tab, cx: &Context<Self>) -> AnyElement {

@@ -11,6 +11,7 @@ use gpui_kit::{
     App, Bounds, Decorations, Global, Pixels, Size, Window, WindowBounds, WindowDecorations,
     component::WindowExt, px, size,
 };
+use plainshell_terminal::Theme;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Map, Value};
 
@@ -32,6 +33,8 @@ pub enum ThemeChoice {
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Settings {
     pub theme: ThemeChoice,
+    /// The [`Theme`] of terminals. Without one, they follow the app.
+    pub terminal_theme: Option<String>,
     /// The size of the text in terminals.
     pub text_size: u8,
     /// Whether keys such as Ctrl+W belong to the tabs in a terminal too, and not to the server.
@@ -53,6 +56,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             theme: ThemeChoice::default(),
+            terminal_theme: None,
             text_size: NORMAL_TEXT,
             tab_keys: true,
             window: NORMAL_WINDOW,
@@ -200,6 +204,9 @@ fn read(path: &Path) -> Settings {
     // One at a time, so that one bad value does not cost the others.
     let mut settings = Settings {
         theme: field(&saved, "theme").unwrap_or(usual.theme),
+        // A newer version may know more of them.
+        terminal_theme: field(&saved, "terminal_theme")
+            .filter(|id: &String| Theme::find(id).is_some()),
         text_size: field(&saved, "text_size").unwrap_or(usual.text_size),
         tab_keys: field(&saved, "tab_keys").unwrap_or(usual.tab_keys),
         window: field(&saved, "window").unwrap_or(usual.window),
@@ -240,7 +247,8 @@ mod tests {
             fs::write(&path, text).unwrap();
             assert_eq!(read(&path), Settings::default(), "{text:?}");
         }
-        let text = r#"{"theme":"sepia","text_size":18,"window":"big","maximized":true,"new":1}"#;
+        let text = r#"{"theme":"sepia","terminal_theme":"sepia","text_size":18,"window":"big",
+            "maximized":true,"new":1}"#;
         fs::write(&path, text).unwrap();
         let expected = Settings {
             text_size: 18,
@@ -273,6 +281,7 @@ mod tests {
         let path = dir.path().join("new").join("settings.json");
         let settings = Settings {
             theme: ThemeChoice::Dark,
+            terminal_theme: Some("nord".into()),
             text_size: 20,
             tab_keys: false,
             window: (900., 700.),

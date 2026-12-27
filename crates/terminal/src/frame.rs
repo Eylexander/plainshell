@@ -1,11 +1,11 @@
 use alacritty_terminal::{
     grid::Dimensions,
     index::{Column, Point},
-    term::{cell::Flags, point_to_viewport},
+    term::{TermMode, cell::Flags, point_to_viewport},
     vte::ansi::{self, Rgb},
 };
 
-use crate::{Palette, engine::Engine, find::Find};
+use crate::{Palette, engine::Engine, find::Find, prompt};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Style {
@@ -153,6 +153,11 @@ pub(crate) fn build(engine: &Engine, find: Option<&mut Find>, palette: &Palette)
             }
             _ => runs.push(run),
         }
+    }
+    // Programs that use the whole screen have no prompt.
+    if !engine.mode().contains(TermMode::ALT_SCREEN) {
+        let plain = color(ansi::Color::Named(ansi::NamedColor::Foreground));
+        runs = prompt::coloured(runs, plain, palette);
     }
     runs.retain(|r| {
         r.background.is_some()

@@ -49,6 +49,62 @@ async fn the_theme_changes_at_once(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+async fn they_have_a_tab_of_their_own(cx: &mut TestAppContext) {
+    let server = TestServer::password("hunter2");
+    let (host, trusted) = known(&server, "web", "hunter2");
+    let contents = Contents {
+        hosts: vec![host.clone()],
+        known_servers: vec![trusted],
+        ..Default::default()
+    };
+    let mut h = Harness::unlocked(cx, contents).await;
+    assert!(!h.exists("settings-tab"));
+    h.page("settings");
+    h.settle();
+    assert_eq!(h.title(), "Settings \u{2013} Plainshell");
+    assert!(!h.exists("menu-pages"), "it has the window to itself");
+    h.fill("sync-account", "half");
+
+    // It stays while other tabs are in front, with what was typed.
+    h.click("home");
+    h.settle();
+    assert!(h.exists("new-host") && h.exists("settings-tab"));
+    h.connect(&host);
+    h.wait_screen("$");
+    h.click("settings-tab");
+    assert_eq!(h.field("sync-account"), "half");
+    // There is only one.
+    h.page("settings");
+    assert_eq!(h.field("sync-account"), "half");
+    // The numbers are for the servers.
+    h.press(if cfg!(target_os = "macos") {
+        "cmd-1"
+    } else {
+        "ctrl-1"
+    });
+    h.wait_screen("$");
+
+    // Closing it goes back to what was in front before.
+    h.palette();
+    h.pick("Settings");
+    h.press(shortcut::CLOSE);
+    h.settle();
+    assert!(!h.exists("settings-tab"));
+    h.wait_screen("$");
+    h.page("settings");
+    h.click("close-settings");
+    h.settle();
+    assert!(h.exists("new-host") && !h.exists("settings-tab"));
+    h.page("settings");
+    assert_eq!(h.field("sync-account"), "");
+    h.click("home");
+    h.settle();
+    h.middle_click("settings-tab");
+    assert!(h.exists("new-host") && !h.exists("settings-tab"));
+    assert_eq!(server.open_connections(), 1);
+}
+
+#[gpui_kit::test]
 async fn text_size_reaches_terminals(cx: &mut TestAppContext) {
     let server = TestServer::start(common::server::Rules {
         password: Some("hunter2"),
@@ -90,6 +146,58 @@ async fn text_size_reaches_terminals(cx: &mut TestAppContext) {
         h.click("text-smaller");
     }
     assert_eq!(settings(&mut h).text_size, 8);
+}
+
+#[gpui_kit::test]
+async fn terminals_have_themes_of_their_own(cx: &mut TestAppContext) {
+    let server = TestServer::password("hunter2");
+    let (host, trusted) = known(&server, "web", "hunter2");
+    let contents = Contents {
+        hosts: vec![host.clone()],
+        known_servers: vec![trusted],
+        ..Default::default()
+    };
+    let mut h = Harness::unlocked(cx, contents).await;
+    h.connect(&host);
+    h.wait_screen("$");
+    // Programs can ask for the background, also while the terminal is in a hidden tab.
+    let background = |h: &mut Harness| {
+        let answers = || {
+            let log = server.log();
+            let answers = log.iter().filter(|entry| entry.contains("]11;rgb:"));
+            answers.cloned().collect::<Vec<_>>()
+        };
+        let before = answers().len();
+        // The server repeats each answer, which sets the colour, so this takes that back first.
+        server.print("\x1b]111\x07\x1b]11;?\x07");
+        h.wait_until("the background", |_| answers().len() > before);
+        let answer = answers().pop().unwrap();
+        let color = answer.split("rgb:").nth(1).unwrap();
+        color[..14].to_owned()
+    };
+    const WHITE: &str = "ffff/ffff/ffff";
+    const PLAIN_DARK: &str = "1010/1313/1919";
+    const NORD: &str = "2e2e/3434/4040";
+    assert_eq!(background(&mut h), WHITE);
+
+    h.page("settings");
+    h.click("theme-dark");
+    assert_eq!(background(&mut h), PLAIN_DARK, "the app's look");
+    h.click("terminal-theme-nord");
+    assert_eq!(background(&mut h), NORD);
+    assert_eq!(saved(&h)["terminal_theme"], "nord");
+    h.click("theme-light");
+    assert_eq!(background(&mut h), NORD, "it stays");
+    h.click("terminal-theme-app");
+    assert_eq!(background(&mut h), WHITE);
+    assert_eq!(settings(&mut h).terminal_theme, None);
+    assert_eq!(server.open_connections(), 1, "still the same one");
+
+    // The last one can be reached in the smallest window too.
+    let least = plainshell::MIN_WINDOW_SIZE;
+    h.resize(least.width.into(), least.height.into());
+    h.click("terminal-theme-rose_pine_dawn");
+    assert_eq!(background(&mut h), "fafa/f4f4/eded");
 }
 
 #[gpui_kit::test]

@@ -30,6 +30,9 @@ fn wait_label(h: &mut Harness, id: &'static str, label: &str) {
 fn find(h: &mut Harness) {
     h.page("settings");
     h.click("update-check");
+    wait_label(h, "update-status", "Version 0.3.0 is available.");
+    // The menu is next to the pages, and the settings have a tab of their own.
+    h.click("home");
     h.wait_shown("update");
 }
 
@@ -66,15 +69,19 @@ async fn checking_by_hand(cx: &mut TestAppContext) {
     *h.releases.newest.lock().unwrap() = Some(("", true));
     h.click("update-check");
     wait_label(&mut h, "update-status", "This is the newest version.");
+    h.click("home");
+    h.settle();
     assert!(!h.exists("update"));
+    h.page("settings");
     assert!(h.ui(|_, cx| Settings::get(cx).checked).abs_diff(now()) < 60);
 
     *h.releases.newest.lock().unwrap() = Some(("0.3.0", true));
     h.click("update-check");
-    wait_label(&mut h, "update", "Update to 0.3.0");
+    wait_label(&mut h, "update-check", "Update to 0.3.0");
     let status = h.label("update-status");
     assert_eq!(status.as_deref(), Some("Version 0.3.0 is available."));
-    assert_eq!(h.label("update-check").as_deref(), Some("Update to 0.3.0"));
+    h.click("home");
+    wait_label(&mut h, "update", "Update to 0.3.0");
 }
 
 #[gpui_kit::test]
@@ -101,6 +108,7 @@ async fn an_update_installs_and_restarts(cx: &mut TestAppContext) {
 async fn the_other_ways_to_start_it(cx: &mut TestAppContext) {
     let mut h = open(cx, Some(("0.3.0", true))).await;
     find(&mut h);
+    h.page("settings");
     h.click("update-check");
     h.wait_closed();
     assert_eq!(h.releases.log().last(), Some(&"restart"));
@@ -252,6 +260,7 @@ async fn looking_once_a_day(cx: &mut TestAppContext) {
     }
     h.page("settings");
     assert!(!h.exists("update-status"));
+    h.click("home");
 
     // A clock that was wrong.
     *h.releases.newest.lock().unwrap() = Some(("0.3.0", true));
@@ -277,6 +286,7 @@ async fn an_update_can_download_by_itself(cx: &mut TestAppContext) {
     h.page("settings");
     let status = h.label("update-status");
     assert_eq!(status.as_deref(), Some("Version 0.3.0 is ready."));
+    h.click("home");
     // Once is enough.
     h.pass(HOUR * 48);
     linger(&mut h);
@@ -325,6 +335,7 @@ async fn downloading_can_be_switched_on(cx: &mut TestAppContext) {
     find(&mut h);
     linger(&mut h);
     assert_eq!(h.releases.log(), ["check"], "off from the start");
+    h.page("settings");
     // An app that does not look has nothing to download.
     h.click("updates");
     h.click("download-updates");
@@ -334,7 +345,7 @@ async fn downloading_can_be_switched_on(cx: &mut TestAppContext) {
     // It starts with the one that is known already.
     h.click("download-updates");
     assert!(h.ui(|_, cx| Settings::get(cx).download_updates));
-    wait_label(&mut h, "update", "Restart to update");
+    wait_label(&mut h, "update-check", "Restart to update");
     assert_eq!(h.releases.log(), ["check", "get"]);
 }
 
