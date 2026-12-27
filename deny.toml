@@ -10,7 +10,10 @@ targets = [
 
 [advisories]
 # Every entry needs a reason explaining why the advisory does not affect users.
-ignore = []
+ignore = [
+    # Remove this once accesskit_unix, ashpd, atspi and secret-service no longer need zbus 5.
+    { id = "RUSTSEC-2026-0724", reason = "zbus 5 has no fixed version, and the libraries for passwords, dialogs and screen readers on Linux need it. Only a program that can already send messages to the app over D-Bus can use this. It learns and changes nothing, and starting the app again restores the connection." },
+]
 
 # Only licenses compatible with GPL-3.0 belong here.
 [licenses]
